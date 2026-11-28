@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { requireAdmin, success, error, readBody } from '../../../../../lib/admin/api-helpers';
 import { aiPostMetaSchema } from '../../../../../lib/admin/validators';
 import { completeChat, isAiConfigured } from '../../../../../lib/ai/deepseek';
-import { buildPostMetaMessages, parsePostMeta } from '../../../../../lib/ai/post-meta';
+import { generatePostMeta } from '../../../../../lib/ai/post-meta';
 import { getAllTags } from '../../../../../lib/db/tags';
 
 export const runtime = 'nodejs';
@@ -20,14 +20,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const existingTags = (await getAllTags()).map((tag) => tag.name);
-    const raw = await completeChat({
-      feature: 'admin-post-meta',
-      messages: buildPostMetaMessages(parsed.data.title, parsed.data.content, existingTags),
-      maxTokens: 400,
-      json: true,
-    });
-    const meta = parsePostMeta(raw);
-    if (!meta) return error('AI 返回的内容格式不对，请再试一次', 502);
+    const meta = await generatePostMeta({ ...parsed.data, existingTags }, completeChat);
     return success(meta);
   } catch (err) {
     console.error('Post meta generation failed', err);

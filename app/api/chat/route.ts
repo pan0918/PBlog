@@ -101,13 +101,18 @@ export async function POST(request: NextRequest) {
 
   if (!isAiConfigured()) return reply(RESTING_REPLY);
 
+  const startedAt = performance.now();
   try {
     const rateKey = await createPublicRateKey('pet-chat', '', getClientIp(request));
-    const rateCheck = await consumePublicRateLimit('pet-chat', rateKey, CHAT_RATE_WINDOWS);
+    // Both checks cross to the database, so run them side by side.
+    const [rateCheck, usage] = await Promise.all([
+      consumePublicRateLimit('pet-chat', rateKey, CHAT_RATE_WINDOWS),
+      getMonthlyAiUsage(),
+    ]);
     if (!rateCheck.allowed) {
       return reply('说太快啦，让煤球喘口气喵~', 429, { 'Retry-After': String(rateCheck.retryAfterSeconds) });
     }
-    if ((await getMonthlyAiUsage()).exhausted) return reply(RESTING_REPLY);
+    if (usage.exhausted) return reply(RESTING_REPLY);
   } catch (error) {
     console.error('Chat pre-checks failed', error);
     return reply('网络出问题了喵~ 等会儿再试试', 503);
@@ -120,6 +125,7 @@ export async function POST(request: NextRequest) {
     { role: 'user', content: message },
   ];
 
+  const checkedAt = performance.now();
   const upstream = new AbortController();
   let deltas: AsyncGenerator<string>;
   try {
@@ -138,6 +144,11 @@ export async function POST(request: NextRequest) {
   // Keeps the function alive until usage is recorded, even if the visitor leaves mid-reply.
   after(settled);
   return new Response(stream, {
-    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
+      // Where the wait before the first word goes: database checks vs. reaching DeepSeek.
+      'Server-Timing': `checks;dur=${Math.round(checkedAt - startedAt)}, ai;dur=${Math.round(performance.now() - checkedAt)}`,
+    },
   });
 }

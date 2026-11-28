@@ -11,7 +11,7 @@ const { startOfSiteMonth } = await import("../lib/datetime.ts");
 const { recordAiUsage, getAiUsageByFeature } = await import("../lib/db/ai-usage.ts");
 const { getMonthlyAiUsage, isAdminFeature } = await import("../lib/ai/budget.ts");
 const { completeChat, openChatStream, readSseData, toTokenUsage, AiUnavailableError } = await import("../lib/ai/deepseek.ts");
-const { buildPostMetaMessages, parsePostMeta } = await import("../lib/ai/post-meta.ts");
+const { buildSummaryMessages, buildTagMessages, cleanSummary, countSummaryLength, findSummaryProblem, generatePostMeta, parseTags } = await import("../lib/ai/post-meta.ts");
 const { toPlainDescription } = await import("../lib/seo.ts");
 const { db } = await import("../lib/db.ts");
 
@@ -166,9 +166,9 @@ test("single-shot JSON completions request JSON mode and reject empty replies", 
     usage: { prompt_cache_hit_tokens: 0, prompt_cache_miss_tokens: 10, completion_tokens: 5 },
   });
 
-  await withStubbedFetch(() => reply('{"summary":"x","tags":[]}'), async (requests) => {
+  await withStubbedFetch(() => reply('{"tags":[]}'), async (requests) => {
     const text = await completeChat({ feature: "test-json", messages: [{ role: "user", content: "json" }], maxTokens: 100, json: true });
-    assert.equal(text, '{"summary":"x","tags":[]}');
+    assert.equal(text, '{"tags":[]}');
     assert.deepEqual(requests[0].body.response_format, { type: "json_object" });
     assert.equal(requests[0].body.stream, undefined);
   });
@@ -188,22 +188,67 @@ test("single-shot JSON completions request JSON mode and reject empty replies", 
   });
 });
 
-test("post meta prompts skip images and parsed tags are cleaned up", () => {
-  const [system, user] = buildPostMetaMessages("标题", "正文![图](https://img.example/a.png)继续", ["Next.js", "随笔"]);
-  assert.equal(system.role, "system");
-  assert.match(system.content, /JSON/);
-  assert.match(user.content, /已有标签：Next\.js、随笔/);
+test("post meta prompts skip images, ban stock phrases, and tags are cleaned up", () => {
+  const [system, user] = buildSummaryMessages("标题", "正文![图](https://img.example/a.png)继续");
+  assert.match(system.content, /15～35 个字/);
+  assert.match(system.content, /不要用"本文""本篇""这篇文章""笔者"开头/);
+  assert.match(system.content, /深入、全面/);
   assert.doesNotMatch(user.content, /img\.example/);
   assert.match(user.content, /正文继续/);
 
+  const [tagSystem, tagUser] = buildTagMessages("标题", "正文", ["Next.js", "随笔"]);
+  assert.match(tagSystem.content, /JSON/);
+  assert.match(tagUser.content, /已有标签：Next\.js、随笔/);
+
+  assert.equal(cleanSummary('摘要："两句话。\n第二句。"'), "两句话。第二句。");
   assert.deepEqual(
-    parsePostMeta('{"summary":"  一段摘要  ","tags":["#Next.js","Next.js"," 随笔 ",3,"","一二三四五六七八九十一二三四五六七八九十多"]}'),
-    { summary: "一段摘要", tags: ["Next.js", "随笔"] },
+    parseTags('{"tags":["#Next.js","Next.js"," 随笔 ",3,"","一二三四五六七八九十一二三四五六七八九十多"]}'),
+    ["Next.js", "随笔"],
   );
-  assert.equal(parsePostMeta('{"summary":"a","tags":["1","2","3","4","5","6"]}').tags.length, 5);
-  assert.equal(parsePostMeta("not json"), null);
-  assert.equal(parsePostMeta('{"tags":["a"]}'), null);
-  assert.equal(parsePostMeta('{"summary":"   "}'), null);
+  assert.equal(parseTags('{"tags":["1","2","3","4","5","6"]}').length, 5);
+  assert.equal(parseTags("not json"), null);
+
+  // Chinese characters and English words count one each; punctuation doesn't count.
+  assert.equal(countSummaryLength("RLHF 场景下 PPO 的概念梳理笔记"), 12);
+  assert.equal(countSummaryLength("Next.js 16.2.1 升级。"), 4);
+
+  assert.equal(findSummaryProblem("DPO 把奖励模型并进策略里，省掉了单独训练奖励模型和跑 PPO 这两步。"), null);
+  assert.match(findSummaryProblem("字".repeat(36)), /36 个字，太长了/);
+  assert.match(findSummaryProblem("只有短短一句"), /6 个字，太短了/);
+  assert.match(findSummaryProblem("本文深入介绍了 DPO 的推导过程和几个容易踩的坑"), /"本文""深入"/);
+});
+
+test("summaries outside 15-35 characters or full of stock phrases get one rewrite", async () => {
+  const calls = [];
+  const scripted = (summaryReplies) => async (request) => {
+    calls.push(request);
+    if (request.json) return '{"tags":["Next.js","DeepSeek"]}';
+    return summaryReplies.shift();
+  };
+  const input = { title: "接入 DeepSeek", content: "正文", existingTags: ["Next.js"] };
+
+  let meta = await generatePostMeta(input, scripted(["给煤球接上了 DeepSeek，回复改成流式输出。"]));
+  assert.deepEqual(meta, { summary: "给煤球接上了 DeepSeek，回复改成流式输出。", summaryLength: 15, tags: ["Next.js", "DeepSeek"] });
+  assert.equal(calls.filter((call) => !call.json).length, 1);
+  assert.ok(calls.every((call) => call.feature.startsWith("admin-")));
+
+  calls.length = 0;
+  meta = await generatePostMeta(input, scripted([
+    "本文深入探讨了如何接入 DeepSeek……".repeat(4),
+    "博客的猫和后台写作都接上了 DeepSeek，猫改成边想边说。",
+  ]));
+  assert.equal(meta.summary, "博客的猫和后台写作都接上了 DeepSeek，猫改成边想边说。");
+  assert.equal(meta.summaryLength, 21);
+  const retry = calls.filter((call) => !call.json)[1];
+  assert.equal(retry.messages.at(-2).role, "assistant");
+  assert.match(retry.messages.at(-1).content, /48 个字，太长了.*"本文""深入"/);
+
+  // Tag failures still return the summary.
+  meta = await generatePostMeta(input, async (request) => {
+    if (request.json) throw new Error("boom");
+    return "这是一句长度正常、没有套话的普通摘要文字。";
+  });
+  assert.deepEqual(meta.tags, []);
 });
 
 test("page descriptions are plain one-line text", () => {
@@ -223,7 +268,9 @@ test("the cat chat uses only the server key, with rate limits and a monthly budg
 
   assert.match(route, /isAiConfigured\(\)/);
   assert.match(route, /consumePublicRateLimit\(['"]pet-chat['"]/);
-  assert.match(route, /getMonthlyAiUsage\(\)\)\.exhausted/);
+  assert.match(route, /Promise\.all\(\[\s*consumePublicRateLimit[\s\S]*?getMonthlyAiUsage\(\)/);
+  assert.match(route, /usage\.exhausted/);
+  assert.match(route, /'Server-Timing'/);
   assert.match(route, /getClientIp\(request\)/);
   assert.match(route, /after\(settled\)/);
   assert.doesNotMatch(route, /apiKey|baseUrl|allowedApiHosts|GEMINI/i);
@@ -244,8 +291,7 @@ test("admin AI writing help is admin-only and kept out of the visitor budget", a
   ]);
 
   assert.match(route, /await requireAdmin\(\)/);
-  assert.match(route, /feature:\s*['"]admin-/);
-  assert.match(route, /json:\s*true/);
+  assert.match(route, /generatePostMeta\(/);
   assert.match(editor, /\/api\/admin\/ai\/post-meta/);
   assert.match(editor, /suggestedTags/);
   assert.match(dashboard, /getMonthlyAiUsage/);

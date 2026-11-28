@@ -1,7 +1,6 @@
 import { siteConfig } from '../../siteConfig';
 import { startOfSiteMonth } from '../datetime';
-import type { db } from '../db';
-import { getAiUsageByFeature, sumAiUsage, type AiUsageTotals } from '../db/ai-usage';
+import { getAiUsageByFeature, sumAiUsage, type AiUsageDb, type AiUsageTotals } from '../db/ai-usage';
 
 // Features used only by the logged-in admin are logged under this prefix and
 // do not count toward the visitor budget.
@@ -22,7 +21,7 @@ export interface MonthlyAiUsage {
 /** AI usage and estimated spend for the current month (Beijing time). */
 export async function getMonthlyAiUsage(
   now: Date = new Date(),
-  client?: Pick<typeof db, 'execute'>,
+  client?: AiUsageDb,
 ): Promise<MonthlyAiUsage> {
   const rows = await getAiUsageByFeature(startOfSiteMonth(now), client);
   const visitor = sumAiUsage(rows.filter((row) => !isAdminFeature(row.feature)));

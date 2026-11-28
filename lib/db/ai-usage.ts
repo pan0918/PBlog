@@ -1,7 +1,7 @@
 import { db } from '../db';
 import type { TokenUsage } from '../ai/pricing';
 
-type DbLike = Pick<typeof db, 'execute'>;
+export type AiUsageDb = Pick<typeof db, 'execute' | 'batch'>;
 
 const CREATE_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS ai_usage_logs (
@@ -17,15 +17,14 @@ const CREATE_STATEMENTS = [
   'CREATE INDEX IF NOT EXISTS idx_ai_usage_logs_created ON ai_usage_logs(created_at)',
 ];
 
-const tableReady = new WeakMap<DbLike, Promise<void>>();
+const tableReady = new WeakMap<AiUsageDb, Promise<void>>();
 
 // Created on first use so shipping the AI features needs no manual migration.
-function ensureTable(client: DbLike) {
+// One batch keeps it to a single database round trip.
+function ensureTable(client: AiUsageDb) {
   let ready = tableReady.get(client);
   if (!ready) {
-    ready = (async () => {
-      for (const statement of CREATE_STATEMENTS) await client.execute(statement);
-    })();
+    ready = client.batch(CREATE_STATEMENTS, 'write').then(() => {});
     ready.catch(() => tableReady.delete(client));
     tableReady.set(client, ready);
   }
@@ -40,7 +39,7 @@ export interface AiUsageEntry {
   at?: Date;
 }
 
-export async function recordAiUsage(entry: AiUsageEntry, client: DbLike = db): Promise<void> {
+export async function recordAiUsage(entry: AiUsageEntry, client: AiUsageDb = db): Promise<void> {
   await ensureTable(client);
   await client.execute({
     sql: `INSERT INTO ai_usage_logs
@@ -68,7 +67,7 @@ export interface AiFeatureUsage extends AiUsageTotals {
   feature: string;
 }
 
-export async function getAiUsageByFeature(since: Date, client: DbLike = db): Promise<AiFeatureUsage[]> {
+export async function getAiUsageByFeature(since: Date, client: AiUsageDb = db): Promise<AiFeatureUsage[]> {
   await ensureTable(client);
   const result = await client.execute({
     sql: `SELECT feature,

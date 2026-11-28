@@ -211,13 +211,13 @@ export default function PostEditorWorkspace({
         return;
       }
 
-      const { summary, tags: names } = data.data as { summary: string; tags: string[] };
+      const { summary, summaryLength, tags: names } = data.data as { summary: string; summaryLength: number; tags: string[] };
       updateForm({ summary });
       const byName = new Map(tags.map((tag) => [tag.name.toLowerCase(), tag.id]));
       const matchedIds = names.flatMap((name) => byName.get(name.toLowerCase()) ?? []);
       setSelectedTagIds((current) => [...new Set([...current, ...matchedIds])]);
       setSuggestedTags(names.filter((name) => !byName.has(name.toLowerCase())));
-      showToast('success', '已生成摘要和标签，记得检查一下再保存');
+      showToast('success', `已生成摘要（${summaryLength} 字）和标签，记得检查一下再保存`);
     } catch {
       showToast('error', 'AI 生成失败');
     } finally {

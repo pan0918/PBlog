@@ -37,17 +37,22 @@ export async function consumePublicRateLimit(
 ) {
   if (!windows.length) throw new Error('限流窗口不能为空');
   const retentionCutoff = new Date(now - 24 * 60 * 60 * 1000).toISOString();
-  await client.execute({ sql: `DELETE FROM public_auth_events WHERE attempted_at < ?`, args: [retentionCutoff] }).catch(() => {});
+  // Cleanup only touches rows older than every window, so it can run alongside
+  // the check instead of costing an extra database round trip first.
+  const cleanup = client.execute({ sql: `DELETE FROM public_auth_events WHERE attempted_at < ?`, args: [retentionCutoff] }).catch(() => {});
   const conditions = windows.map(() => `(SELECT COUNT(*) FROM public_auth_events WHERE purpose = ? AND rate_key = ? AND attempted_at >= ?) < ?`).join(' AND ');
   const args: Array<string | number> = [crypto.randomUUID(), purpose, rateKey, new Date(now).toISOString()];
   for (const window of windows) {
     args.push(purpose, rateKey, new Date(now - window.windowMs).toISOString(), window.limit);
   }
-  const inserted = await executeRateStatement(client, {
-    sql: `INSERT INTO public_auth_events (id, purpose, rate_key, attempted_at)
-          SELECT ?, ?, ?, ? WHERE ${conditions}`,
-    args,
-  });
+  const [inserted] = await Promise.all([
+    executeRateStatement(client, {
+      sql: `INSERT INTO public_auth_events (id, purpose, rate_key, attempted_at)
+            SELECT ?, ?, ?, ? WHERE ${conditions}`,
+      args,
+    }),
+    cleanup,
+  ]);
   if (inserted.rowsAffected === 1) return { allowed: true as const };
 
   const maxWindowMs = Math.max(...windows.map((window) => window.windowMs));
