@@ -605,3 +605,129 @@ html.effects-static .effect-danmaku-track:nth-child(n + 1) {
   12%, 86% { opacity: 0.72; }
   100% { opacity: 0; transform: translate3d(calc(-100vw - 100%), 0, 0); }
 }
+
+/* ---- 煤球, the pet cat (components/PetCat.tsx) ----
+   Only transform and opacity animate. Like the other effects, everything
+   pauses while the tab is hidden (effects-paused) and stops under reduced
+   motion (effects-static). */
+.pet-cat { overflow: visible; }
+.pet-cat g,
+.pet-cat path,
+.pet-cat ellipse,
+.pet-cat text { transform-box: fill-box; }
+
+/* The dark points (ears, paws, tail) are lifted a little on dark pages so the
+   silhouette doesn't disappear. */
+.dark .pet-points { fill: #6a554e; }
+.dark .pet-points-stroke { stroke: #6a554e; }
+
+.pet-shadow { transform-origin: 50% 50%; }
+.pet-tail { transform-origin: 0% 100%; animation: pet-tail-sway 3.2s ease-in-out infinite; }
+.pet-body { transform-origin: 50% 100%; animation: pet-breathe 4s ease-in-out infinite; }
+.pet-upper { animation: pet-head-bob 4s ease-in-out infinite; }
+.pet-head { transform-origin: 50% 85%; transition: transform 0.35s ease; }
+.pet-ear-right { transform-origin: 20% 100%; animation: pet-ear-twitch 7s ease-in-out infinite; }
+.pet-eyes-open { transform-origin: 50% 50%; animation: pet-blink 5.5s ease-in-out infinite; transition: opacity 0.2s; }
+.pet-gaze { transition: transform 0.25s ease-out; }
+.pet-pupils { transition: transform 0.3s ease; }
+.pet-bell { transform-origin: 50% 0%; }
+.pet-mouth-closed { transition: opacity 0.15s; }
+.pet-eyes-happy,
+.pet-eyes-sleep,
+.pet-mouth-open,
+.pet-zzz { opacity: 0; transition: opacity 0.2s; }
+.pet-zzz text { opacity: 0; }
+
+/* Hovering the perched cat makes it tilt its head at you. */
+.pet-perch:hover .pet-cat[data-mood="idle"] .pet-head { transform: rotate(-7deg); }
+
+.pet-cat[data-mood="happy"] .pet-eyes-open { opacity: 0; }
+.pet-cat[data-mood="happy"] .pet-eyes-happy { opacity: 1; }
+.pet-cat[data-mood="happy"] .pet-tail { animation: pet-tail-wag 0.5s ease-in-out infinite; }
+.pet-cat[data-mood="happy"] .pet-hop { animation: pet-hop 0.6s ease-out 2; }
+.pet-cat[data-mood="happy"] .pet-shadow { animation: pet-shadow 0.6s ease-out 2; }
+.pet-cat[data-mood="happy"] .pet-bell { animation: pet-bell 0.3s ease-in-out 4; }
+
+.pet-cat[data-mood="talk"] .pet-mouth-closed { opacity: 0; }
+.pet-cat[data-mood="talk"] .pet-mouth-open { opacity: 1; transform-origin: 50% 0%; animation: pet-talk 0.32s ease-in-out infinite alternate; }
+
+.pet-cat[data-mood="think"] .pet-head { transform: rotate(-6deg); }
+.pet-cat[data-mood="think"] .pet-pupils { transform: translate(0.7px, -1px); }
+.pet-cat[data-mood="think"] .pet-tail { animation-duration: 1.6s; }
+
+.pet-cat[data-mood="sleep"] .pet-eyes-open { opacity: 0; animation: none; }
+.pet-cat[data-mood="sleep"] .pet-eyes-sleep,
+.pet-cat[data-mood="sleep"] .pet-zzz { opacity: 1; }
+.pet-cat[data-mood="sleep"] .pet-head { transform: translateY(1.2px) rotate(4deg); }
+.pet-cat[data-mood="sleep"] .pet-body,
+.pet-cat[data-mood="sleep"] .pet-upper { animation-duration: 6s; }
+.pet-cat[data-mood="sleep"] .pet-tail { animation-duration: 7s; }
+.pet-cat[data-mood="sleep"] .pet-ear-right { animation: none; }
+/* The Zs only animate while asleep, so an awake cat runs no hidden animations. */
+.pet-cat[data-mood="sleep"] .pet-zzz text { animation: pet-zzz 3s ease-out infinite; }
+.pet-cat[data-mood="sleep"] .pet-zzz text:nth-child(2) { animation-delay: 1s; }
+.pet-cat[data-mood="sleep"] .pet-zzz text:nth-child(3) { animation-delay: 2s; }
+
+.pet-cat--still *,
+html.effects-static .pet-cat * { animation: none !important; }
+/* Without motion, a sleeping cat still shows its Zs. */
+.pet-cat--still .pet-zzz text,
+html.effects-static .pet-zzz text { opacity: 0.8; }
+
+@keyframes pet-breathe {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.03); }
+}
+
+@keyframes pet-head-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-0.6px); }
+}
+
+@keyframes pet-tail-sway {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(9deg); }
+}
+
+@keyframes pet-tail-wag {
+  0%, 100% { transform: rotate(-12deg); }
+  50% { transform: rotate(16deg); }
+}
+
+@keyframes pet-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+
+@keyframes pet-ear-twitch {
+  0%, 86%, 100% { transform: rotate(0deg); }
+  89% { transform: rotate(14deg); }
+  92% { transform: rotate(-4deg); }
+}
+
+@keyframes pet-hop {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-4px); }
+}
+
+@keyframes pet-shadow {
+  0%, 100% { transform: scale(1); opacity: 0.18; }
+  40% { transform: scale(0.8); opacity: 0.1; }
+}
+
+@keyframes pet-bell {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(18deg); }
+  75% { transform: rotate(-18deg); }
+}
+
+@keyframes pet-talk {
+  from { transform: scaleY(0.35); }
+  to { transform: scaleY(1); }
+}
+
+@keyframes pet-zzz {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.7); }
+  30% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(4px, -9px) scale(1.1); }
+}

@@ -212,7 +212,7 @@ layout.tsx
 <CyberCat />            // AI 猫猫
 ```
 
-文章里的「问煤球」划词按钮在 `app/posts/[[...slug]]/page.tsx` 的 `<SelectionAsk />`。
+文章里的「问煤球」划词按钮在 `app/posts/[[...slug]]/page.tsx` 的 `<SelectionAsk />`。煤球的样子在 `components/PetCat.tsx`（分层 SVG），表情和动作在 `app/globals.css` 的「煤球, the pet cat」一节，只用 transform 和 opacity 做动画，切到后台或开启"减少动态效果"时会停下。
 
 开屏动画在 `app/layout.tsx` 中的 `<SplashScreen />`。
 
