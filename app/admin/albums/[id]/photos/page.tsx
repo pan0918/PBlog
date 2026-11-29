@@ -1,7 +1,7 @@
 "use client";
 import '../../../admin.css';
 
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { useParams } from 'next/navigation';
 import { toBrowserSafeUrl } from '../../../../../lib/utils';
@@ -28,11 +28,35 @@ interface PhotoDraft {
   sort_order: number;
 }
 
+interface PhotoCaption {
+  title: string;
+  description: string;
+}
+
+/** Two at a time keeps a batch quick without flooding DeepSeek. */
+const CAPTION_CONCURRENCY = 2;
+
+async function requestCaption(photoId: string, signal?: AbortSignal): Promise<PhotoCaption> {
+  const response = await fetch('/api/admin/ai/photo-caption', {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ photoId }),
+  });
+  const data = await response.json();
+  if (!data.ok) throw new Error(data.message || 'AI 配文失败');
+  return data.data as PhotoCaption;
+}
+
 interface PhotoCardProps {
   photo: Photo;
   index: number;
   isEditing: boolean;
   isSaving: boolean;
+  isCaptioning: boolean;
+  /** An AI caption to put into the edit form for review. */
+  suggestion?: PhotoCaption;
+  onAiCaption: (photoId: string) => void;
   onStartEdit: (photoId: string) => void;
   onCancelEdit: () => void;
   onSave: (photoId: string, draft: PhotoDraft) => Promise<void>;
@@ -44,6 +68,9 @@ const PhotoCard = memo(function PhotoCard({
   index,
   isEditing,
   isSaving,
+  isCaptioning,
+  suggestion,
+  onAiCaption,
   onStartEdit,
   onCancelEdit,
   onSave,
@@ -54,6 +81,11 @@ const PhotoCard = memo(function PhotoCard({
     description: photo.description || '',
     sort_order: photo.sort_order,
   });
+
+  useEffect(() => {
+    if (!suggestion) return;
+    setDraft(current => ({ ...current, title: suggestion.title, description: suggestion.description, sort_order: photo.sort_order }));
+  }, [suggestion, photo.sort_order]);
 
   const beginEdit = () => {
     setDraft({
@@ -123,6 +155,15 @@ const PhotoCard = memo(function PhotoCard({
               style={{ height: 32, fontSize: 13 }}
             />
           </div>
+          <button
+            type="button"
+            onClick={() => onAiCaption(photo.id)}
+            disabled={isCaptioning}
+            className="admin-btn-text"
+            style={{ fontSize: 12, padding: '0 0 8px' }}
+          >
+            {isCaptioning ? 'AI 配文中…' : '✨ AI 重新配文'}
+          </button>
           <div style={{ display: 'flex', gap: 6 }}>
             <button onClick={onCancelEdit} className="admin-btn admin-btn-default admin-btn-sm" style={{ flex: 1 }}>
               取消
@@ -148,6 +189,9 @@ const PhotoCard = memo(function PhotoCard({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
             <span style={{ fontSize: 12, color: 'var(--admin-text-muted)' }}>排序: {photo.sort_order}</span>
             <div style={{ display: 'flex', gap: 4 }}>
+              <button onClick={() => onAiCaption(photo.id)} disabled={isCaptioning} className="admin-btn-text" style={{ fontSize: 12, padding: '0 6px' }}>
+                {isCaptioning ? '配文中…' : 'AI 配文'}
+              </button>
               <button onClick={beginEdit} className="admin-btn-text" style={{ fontSize: 12, padding: '0 6px' }}>编辑</button>
               <button onClick={() => onDelete(photo.id)} className="admin-btn-text danger" style={{ fontSize: 12, padding: '0 6px' }}>删除</button>
             </div>
@@ -170,6 +214,12 @@ export default function AlbumPhotosPage() {
   const [form, setForm] = useState({ image_url: '', title: '', description: '', sort_order: 0 });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [captioningId, setCaptioningId] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<Record<string, PhotoCaption>>({});
+  const [batch, setBatch] = useState<{ done: number; total: number } | null>(null);
+  const batchAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => batchAbortRef.current?.abort(), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -268,6 +318,70 @@ export default function AlbumPhotosPage() {
     }
   }, [showToast]);
 
+  // One photo: the caption goes into the edit form, and nothing is saved until the author clicks 保存.
+  const handleAiCaption = useCallback(async (photoId: string) => {
+    setCaptioningId(photoId);
+    try {
+      const caption = await requestCaption(photoId);
+      setSuggestions(current => ({ ...current, [photoId]: caption }));
+      setEditingId(photoId);
+      showToast('success', 'AI 配好了，看看合不合适再保存');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'AI 配文失败');
+    } finally {
+      setCaptioningId(current => current === photoId ? null : current);
+    }
+  }, [showToast]);
+
+  // Every photo without any text: captions are saved straight away, and photos
+  // that already have a title or description are left alone.
+  const handleBatchCaption = async () => {
+    const targets = photos.filter(photo => !photo.title?.trim() && !photo.description?.trim());
+    if (targets.length === 0) {
+      showToast('success', '每张照片都已经有标题或描述了');
+      return;
+    }
+    if (!window.confirm(`给 ${targets.length} 张还没有标题和描述的照片配文？配好会直接保存，已有文字的照片不会动。`)) return;
+
+    const controller = new AbortController();
+    batchAbortRef.current = controller;
+    setBatch({ done: 0, total: targets.length });
+    let next = 0;
+    let failed = 0;
+    const worker = async () => {
+      while (next < targets.length && !controller.signal.aborted) {
+        const photo = targets[next++];
+        try {
+          const caption = await requestCaption(photo.id, controller.signal);
+          const response = await fetch(`/api/admin/photos/${photo.id}`, {
+            method: 'PUT',
+            signal: controller.signal,
+            headers: { 'Content-Type': 'application/json' },
+            // sort_order goes along because the update schema would otherwise reset it to its default.
+            body: JSON.stringify({ title: caption.title, description: caption.description, sort_order: photo.sort_order }),
+          });
+          const data = await response.json();
+          if (!data.ok) throw new Error(data.message);
+          setPhotos(current => current.map(item => item.id === photo.id ? data.data : item));
+        } catch {
+          if (!controller.signal.aborted) failed += 1;
+        }
+        if (!controller.signal.aborted) setBatch(current => current && { ...current, done: current.done + 1 });
+      }
+    };
+    await Promise.all(Array.from({ length: CAPTION_CONCURRENCY }, worker));
+
+    if (batchAbortRef.current === controller) batchAbortRef.current = null;
+    setBatch(null);
+    if (controller.signal.aborted) {
+      showToast('success', '已停止批量配文，已经配好的照片保留了');
+    } else if (failed > 0) {
+      showToast('error', `有 ${failed} 张没配成功，可以再点一次「AI 批量配文」重试`);
+    } else {
+      showToast('success', `${targets.length} 张照片都配好了`);
+    }
+  };
+
   const handleStartEdit = useCallback((photoId: string) => setEditingId(photoId), []);
   const handleCancelEdit = useCallback(() => setEditingId(null), []);
 
@@ -290,9 +404,20 @@ export default function AlbumPhotosPage() {
           <h1>照片管理</h1>
           {album && <p>相册: {album.title}</p>}
         </div>
-        <button onClick={() => setShowAdd(current => !current)} className="admin-btn admin-btn-primary">
-          {showAdd ? '取消' : '添加照片'}
-        </button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {batch ? (
+            <button onClick={() => batchAbortRef.current?.abort()} className="admin-btn admin-btn-default">
+              配文中 {batch.done}/{batch.total} · 停止
+            </button>
+          ) : (
+            <button onClick={handleBatchCaption} disabled={photos.length === 0} className="admin-btn admin-btn-default" title="只给还没有标题和描述的照片配文">
+              ✨ AI 批量配文
+            </button>
+          )}
+          <button onClick={() => setShowAdd(current => !current)} className="admin-btn admin-btn-primary">
+            {showAdd ? '取消' : '添加照片'}
+          </button>
+        </div>
       </div>
 
       {showAdd && (
@@ -338,6 +463,9 @@ export default function AlbumPhotosPage() {
               index={index}
               isEditing={editingId === photo.id}
               isSaving={savingId === photo.id}
+              isCaptioning={captioningId === photo.id}
+              suggestion={suggestions[photo.id]}
+              onAiCaption={handleAiCaption}
               onStartEdit={handleStartEdit}
               onCancelEdit={handleCancelEdit}
               onSave={handleSaveEdit}

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import VditorEditor, { type VditorEditorHandle } from './VditorEditor';
+import AiDraftDrawer from './AiDraftDrawer';
+import AiProofreadDrawer from './AiProofreadDrawer';
 import { useAdminToast } from './useAdminToast';
 
 export interface PostEditorCategory {
@@ -89,6 +91,8 @@ export default function PostEditorWorkspace({
   const [showTagInput, setShowTagInput] = useState(false);
   const [loading, setLoading] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
+  const [draftOpen, setDraftOpen] = useState(false);
+  const [proofreadOpen, setProofreadOpen] = useState(false);
   // AI-suggested tag names that don't exist yet; created only when clicked.
   const [suggestedTags, setSuggestedTags] = useState<string[]>([]);
   const { toast, showToast } = useAdminToast();
@@ -224,6 +228,21 @@ export default function PostEditorWorkspace({
       setAiLoading(false);
     }
   }, [aiLoading, form.content, form.summary, form.title, showToast, tags, updateForm]);
+
+  const getEditorContent = useCallback(() => editorRef.current?.getContent() ?? '', []);
+
+  /** Replaces the whole article, keeping the editor and the form in step. */
+  const applyContent = useCallback((content: string) => {
+    editorRef.current?.setContent(content);
+    updateForm({ content });
+  }, [updateForm]);
+
+  const handleApplyDraft = useCallback(({ title, body, mode }: { title: string; body: string; mode: 'replace' | 'append' }) => {
+    const current = editorRef.current?.getContent() || form.content;
+    applyContent(mode === 'append' && current.trim() ? `${current.trimEnd()}\n\n${body}` : body);
+    if (title && !form.title.trim()) handleTitleChange(title);
+    showToast('success', '草稿已放进编辑器，记得把「待补充」的地方补上');
+  }, [applyContent, form.content, form.title, handleTitleChange, showToast]);
 
   const handleSubmit = useCallback(async () => {
     if (loading) return;
@@ -477,6 +496,21 @@ export default function PostEditorWorkspace({
           </div>
 
           <div className="admin-card" style={{ padding: 16 }}>
+            <h4 style={{ fontSize: 14, fontWeight: 600, color: 'var(--admin-text-primary)', marginBottom: 10 }}>AI 写作助手</h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <button type="button" onClick={() => setDraftOpen(true)} className="admin-btn admin-btn-default admin-btn-sm" style={{ justifyContent: 'flex-start' }}>
+                📝 从素材起草
+              </button>
+              <button type="button" onClick={() => setProofreadOpen(true)} className="admin-btn admin-btn-default admin-btn-sm" style={{ justifyContent: 'flex-start' }}>
+                🔍 AI 校对全文
+              </button>
+            </div>
+            <p style={{ margin: '8px 0 0', fontSize: 12, lineHeight: 1.6, color: 'var(--admin-text-muted)' }}>
+              起草只用你给的素材；校对只改确定的错字和病句，每条都要你点采纳。
+            </p>
+          </div>
+
+          <div className="admin-card" style={{ padding: 16 }}>
             <h4 style={{ fontSize: 14, fontWeight: 600, color: 'var(--admin-text-primary)', marginBottom: 10 }}>写作辅助</h4>
             <div style={{ fontSize: 12, color: 'var(--admin-text-secondary)', lineHeight: 1.65 }}>
               <p style={{ fontWeight: 600, marginBottom: 4 }}>已启用</p>
@@ -527,6 +561,19 @@ export default function PostEditorWorkspace({
           </div>
         </div>
       </div>
+      <AiDraftDrawer
+        open={draftOpen}
+        onClose={() => setDraftOpen(false)}
+        currentTitle={form.title}
+        hasContent={Boolean(form.content.trim())}
+        onApply={handleApplyDraft}
+      />
+      <AiProofreadDrawer
+        open={proofreadOpen}
+        onClose={() => setProofreadOpen(false)}
+        getContent={getEditorContent}
+        applyContent={applyContent}
+      />
     </div>
   );
 }

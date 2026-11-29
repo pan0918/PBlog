@@ -12,8 +12,14 @@ export interface AiToolCall {
   arguments: string;
 }
 
+/** A user message can mix text with images (deepseek-flash reads JPEG, PNG, GIF and WebP). */
+export type AiContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string; detail?: 'low' | 'high' | 'auto' } };
+
 export type AiMessage =
-  | { role: 'system' | 'user'; content: string }
+  | { role: 'system'; content: string }
+  | { role: 'user'; content: string | AiContentPart[] }
   | { role: 'assistant'; content: string; toolCalls?: AiToolCall[] }
   | { role: 'tool'; toolCallId: string; content: string };
 
@@ -43,6 +49,26 @@ export type ChatStreamEvent =
   | { type: 'text'; text: string }
   /** Sent once, after the text, when the model decided to call tools. */
   | { type: 'tool_calls'; calls: AiToolCall[] };
+
+/** DeepSeek bills at most this many tokens for one image. */
+const MAX_IMAGE_TOKENS = 1024;
+
+/** Prompt size used to estimate usage when DeepSeek reports none. */
+function roughPromptTokens(messages: AiMessage[]) {
+  let text = '';
+  let images = 0;
+  for (const message of messages) {
+    if (typeof message.content === 'string') {
+      text += message.content;
+      continue;
+    }
+    for (const part of message.content) {
+      if (part.type === 'text') text += part.text;
+      else images += 1;
+    }
+  }
+  return roughTokenCount(text) + images * MAX_IMAGE_TOKENS;
+}
 
 /** The key is missing or DeepSeek could not answer; callers fall back to non-AI behaviour. */
 export class AiUnavailableError extends Error {}
@@ -224,7 +250,7 @@ export async function openChatStream(request: AiRequest): Promise<AsyncGenerator
       // output budget was used to keep the monthly estimate on the high side.
       await recordUsage(request.feature, usage ?? {
         cacheHitTokens: 0,
-        cacheMissTokens: roughTokenCount(request.messages.map((message) => message.content).join('')),
+        cacheMissTokens: roughPromptTokens(request.messages),
         completionTokens: request.maxTokens,
       }, startedAt);
     }

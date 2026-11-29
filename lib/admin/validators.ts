@@ -27,6 +27,20 @@ export const aiPostMetaSchema = z.object({
   content: z.string().trim().min(1, '正文为空，先写点内容再生成'),
 });
 
+export const aiDraftSchema = z.object({
+  material: z.string().trim().min(1, '先贴一些素材再生成').max(20_000, '素材太长了，最多 20000 字'),
+  instruction: z.string().trim().max(300, '要求最多 300 字').default(''),
+  title: z.string().trim().max(200).default(''),
+});
+
+export const aiProofreadSchema = z.object({
+  content: z.string().trim().min(1, '正文为空，没有可以校对的内容'),
+});
+
+export const aiPhotoCaptionSchema = z.object({
+  photoId: z.string().uuid('照片 ID 不正确'),
+});
+
 // --- Categories ---
 export const createCategorySchema = z.object({
   name: z.string().min(1, '名称不能为空').max(50),

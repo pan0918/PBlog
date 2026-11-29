@@ -21,6 +21,8 @@ export interface VditorEditorHandle {
   clearCache: () => void;
   isUploading: () => boolean;
   insertMarkdown: (markdown: string) => void;
+  /** Replaces the whole document; the change can still be undone in the editor. */
+  setContent: (markdown: string) => void;
   focus: () => void;
 }
 
@@ -63,6 +65,7 @@ const VditorEditor = forwardRef<VditorEditorHandle, VditorEditorProps>(
       clearCache: () => editorRef.current?.clearCache(),
       isUploading: () => Boolean(editorRef.current?.isUploading()),
       insertMarkdown: (markdown: string) => editorRef.current?.insertValue(markdown),
+      setContent: (markdown: string) => editorRef.current?.setValue(markdown),
       focus: () => editorRef.current?.focus(),
     }));
 
