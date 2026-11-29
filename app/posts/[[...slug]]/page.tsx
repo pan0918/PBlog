@@ -9,6 +9,7 @@ import Comments from '../../../components/Comments';
 import SidebarLyric from '../../../components/SidebarLyric';
 import ProfileCard from '../../../components/ProfileCard';
 import ClientViewCount from '../../../components/ClientViewCount';
+import SelectionAsk from '../../../components/SelectionAsk';
 import { getAllPosts, getPostBySlug } from '../../../lib/posts';
 import { resizeImageUrl, responsiveImage } from '../../../lib/images/cdn';
 import { toPlainDescription } from '../../../lib/seo';
@@ -111,6 +112,7 @@ export default async function Post({ params }: { params: Promise<{ slug?: string
               </header>
               <div className="relative">
                 <div id="article-content" className="prose prose-slate dark:prose-invert prose-base md:prose-lg max-w-none text-slate-800 dark:text-slate-200 transition-colors duration-700 scroll-smooth scroll-mt-24" dangerouslySetInnerHTML={{ __html: postData.contentHtml }} />
+                <SelectionAsk containerId="article-content" />
               </div>
             </div>
           </article>

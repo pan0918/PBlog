@@ -2,6 +2,9 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { siteConfig } from '../../../siteConfig';
 import { getMonthlyAiUsage } from '../../../lib/ai/budget';
 import { isAiConfigured, openChatStream, type AiMessage } from '../../../lib/ai/deepseek';
+import { buildPetSystemPrompt, buildPetUserMessage, runPetAgent, type PetContext, type PetQuote } from '../../../lib/ai/pet-agent';
+import type { PetEvent } from '../../../lib/ai/pet-events';
+import { listSongs, postExists, readArticle, searchSite } from '../../../lib/ai/site-content';
 import { getClientIp } from '../../../lib/public-auth/request';
 import { consumePublicRateLimit, createPublicRateKey } from '../../../lib/public-auth/rate-limit';
 
@@ -12,8 +15,9 @@ export const maxDuration = 60;
 const MAX_MESSAGE_LENGTH = 300;
 const MAX_HISTORY = 8;
 const MAX_HISTORY_ITEM_LENGTH = 500;
-// Replies are capped at ~80 Chinese characters by the persona prompt.
-const MAX_REPLY_TOKENS = 200;
+const MAX_QUOTE_LENGTH = 300;
+const MAX_QUOTE_CONTEXT_LENGTH = 800;
+const DEFAULT_EXPLAIN_QUESTION = '这段是什么意思？';
 
 // Per visitor IP, stored in the database so the limit holds across serverless instances.
 const CHAT_RATE_WINDOWS = [
@@ -52,21 +56,48 @@ function sanitizeHistory(history: unknown): AiMessage[] {
     }));
 }
 
+const shortText = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+
+/** Page state the widget sends along. It is only shown to the model, never trusted for access. */
+function sanitizeContext(value: unknown): PetContext {
+  const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const music = (raw.music && typeof raw.music === 'object' ? raw.music : null) as Record<string, unknown> | null;
+  const path = shortText(raw.path, 300);
+  return {
+    path: path.startsWith('/') ? path : '/',
+    title: shortText(raw.title, 120),
+    theme: raw.theme === 'dark' || raw.theme === 'light' ? raw.theme : null,
+    music: music && shortText(music.title, 100)
+      ? { title: shortText(music.title, 100), artist: shortText(music.artist, 100), playing: music.playing === true }
+      : null,
+  };
+}
+
+function sanitizeQuote(value: unknown): PetQuote | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const raw = value as Record<string, unknown>;
+  const text = shortText(raw.text, MAX_QUOTE_LENGTH);
+  return text ? { text, context: shortText(raw.context, MAX_QUOTE_CONTEXT_LENGTH) } : undefined;
+}
+
 /**
- * Streams the deltas as plain text. `settled` resolves once the generator has
- * finished (and so recorded its usage), including when the visitor disconnects.
+ * Streams the agent's events as newline-delimited JSON. `settled` resolves once
+ * the agent has finished (and so recorded its usage), including when the
+ * visitor disconnects.
  */
-function toTextStream(deltas: AsyncGenerator<string>, upstream: AbortController) {
+function toEventStream(first: IteratorResult<PetEvent>, events: AsyncGenerator<PetEvent>, upstream: AbortController) {
   let markSettled!: () => void;
   const settled = new Promise<void>((resolve) => { markSettled = resolve; });
   const encoder = new TextEncoder();
+  let pending: IteratorResult<PetEvent> | null = first;
 
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
-        const { value, done } = await deltas.next();
+        const { value, done } = pending ?? await events.next();
+        pending = null;
         if (!done) {
-          controller.enqueue(encoder.encode(value));
+          controller.enqueue(encoder.encode(`${JSON.stringify(value)}\n`));
           return;
         }
       } catch (error) {
@@ -78,7 +109,7 @@ function toTextStream(deltas: AsyncGenerator<string>, upstream: AbortController)
     },
     async cancel() {
       upstream.abort();
-      await deltas.return(undefined).catch(() => {});
+      await events.return(undefined).catch(() => {});
       markSettled();
     },
   });
@@ -88,14 +119,15 @@ function toTextStream(deltas: AsyncGenerator<string>, upstream: AbortController)
 export async function POST(request: NextRequest) {
   if (!isSameOrigin(request)) return reply('喵？这个请求不太对劲...', 403);
 
-  let body: { message?: unknown; history?: unknown };
+  let body: { message?: unknown; history?: unknown; context?: unknown; quote?: unknown };
   try {
     body = await request.json();
   } catch {
     return reply('喵？没听清你说什么...', 400);
   }
 
-  const message = typeof body.message === 'string' ? body.message.trim() : '';
+  const quote = sanitizeQuote(body.quote);
+  const message = (typeof body.message === 'string' ? body.message.trim() : '') || (quote ? DEFAULT_EXPLAIN_QUESTION : '');
   if (!message) return reply('说点什么呀喵~', 400);
   if (message.length > MAX_MESSAGE_LENGTH) return reply('太长了喵，说短一点~', 400);
 
@@ -118,34 +150,43 @@ export async function POST(request: NextRequest) {
     return reply('网络出问题了喵~ 等会儿再试试', 503);
   }
 
-  // The fixed persona goes first so DeepSeek's prefix cache can reuse it across visitors.
+  const context = sanitizeContext(body.context);
+  // The fixed persona and tool list come first so DeepSeek's prefix cache can
+  // reuse them across visitors; page state rides on the latest message only.
   const messages: AiMessage[] = [
-    { role: 'system', content: siteConfig.petConfig.systemPrompt },
+    { role: 'system', content: buildPetSystemPrompt() },
     ...sanitizeHistory(body.history),
-    { role: 'user', content: message },
+    { role: 'user', content: buildPetUserMessage(message, context, quote) },
   ];
 
   const checkedAt = performance.now();
   const upstream = new AbortController();
-  let deltas: AsyncGenerator<string>;
+  const events = runPetAgent(
+    { messages, context, explain: Boolean(quote), signal: AbortSignal.any([request.signal, upstream.signal]) },
+    {
+      openStream: openChatStream,
+      searchSite: (query) => searchSite(query),
+      readArticle: (path) => readArticle(path),
+      postExists: (path) => postExists(path),
+      listSongs: () => listSongs(),
+    },
+  );
+
+  let first: IteratorResult<PetEvent>;
   try {
-    deltas = await openChatStream({
-      feature: 'pet-chat',
-      messages,
-      maxTokens: MAX_REPLY_TOKENS,
-      signal: AbortSignal.any([request.signal, upstream.signal]),
-    });
+    // Waiting for the first event lets a failed DeepSeek call still fall back to a plain reply.
+    first = await events.next();
   } catch (error) {
     console.error('Chat request failed', error);
     return reply('网络出问题了喵~ 等会儿再试试', 503);
   }
 
-  const { body: stream, settled } = toTextStream(deltas, upstream);
+  const { body: stream, settled } = toEventStream(first, events, upstream);
   // Keeps the function alive until usage is recorded, even if the visitor leaves mid-reply.
   after(settled);
   return new Response(stream, {
     headers: {
-      'Content-Type': 'text/plain; charset=utf-8',
+      'Content-Type': 'application/x-ndjson; charset=utf-8',
       'Cache-Control': 'no-store',
       // Where the wait before the first word goes: database checks vs. reaching DeepSeek.
       'Server-Timing': `checks;dur=${Math.round(checkedAt - startedAt)}, ai;dur=${Math.round(performance.now() - checkedAt)}`,

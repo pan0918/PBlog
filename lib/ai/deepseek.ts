@@ -5,9 +5,24 @@ import { estimateCostUsd, roughTokenCount, type TokenUsage } from './pricing';
 const DEEPSEEK_CHAT_URL = 'https://api.deepseek.com/chat/completions';
 const REQUEST_TIMEOUT_MS = 30_000;
 
-export interface AiMessage {
-  role: 'system' | 'user' | 'assistant';
-  content: string;
+export interface AiToolCall {
+  id: string;
+  name: string;
+  /** JSON text written by the model; it may be invalid, so validate before use. */
+  arguments: string;
+}
+
+export type AiMessage =
+  | { role: 'system' | 'user'; content: string }
+  | { role: 'assistant'; content: string; toolCalls?: AiToolCall[] }
+  | { role: 'tool'; toolCallId: string; content: string };
+
+export interface AiTool {
+  name: string;
+  /** Tells the model when and how to call the tool. */
+  description: string;
+  /** JSON Schema of the arguments. */
+  parameters: Record<string, unknown>;
 }
 
 export interface AiRequest {
@@ -18,8 +33,16 @@ export interface AiRequest {
   temperature?: number;
   /** Ask for a JSON object. The prompt itself must also ask for JSON. */
   json?: boolean;
+  tools?: AiTool[];
+  /** 'none' makes the model answer in text even though tools are listed. */
+  toolChoice?: 'auto' | 'none';
   signal?: AbortSignal;
 }
+
+export type ChatStreamEvent =
+  | { type: 'text'; text: string }
+  /** Sent once, after the text, when the model decided to call tools. */
+  | { type: 'tool_calls'; calls: AiToolCall[] };
 
 /** The key is missing or DeepSeek could not answer; callers fall back to non-AI behaviour. */
 export class AiUnavailableError extends Error {}
@@ -54,6 +77,24 @@ async function recordUsage(feature: string, usage: TokenUsage, at: Date) {
   }
 }
 
+function toApiMessage(message: AiMessage) {
+  if (message.role === 'tool') {
+    return { role: 'tool', tool_call_id: message.toolCallId, content: message.content };
+  }
+  if (message.role === 'assistant' && message.toolCalls?.length) {
+    return {
+      role: 'assistant',
+      content: message.content || null,
+      tool_calls: message.toolCalls.map((call) => ({
+        id: call.id,
+        type: 'function',
+        function: { name: call.name, arguments: call.arguments },
+      })),
+    };
+  }
+  return { role: message.role, content: message.content };
+}
+
 async function postToDeepSeek(request: AiRequest, stream: boolean) {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) throw new AiUnavailableError('DEEPSEEK_API_KEY is not set');
@@ -65,12 +106,16 @@ async function postToDeepSeek(request: AiRequest, stream: boolean) {
     signal: request.signal ? AbortSignal.any([request.signal, timeout]) : timeout,
     body: JSON.stringify({
       model: siteConfig.aiConfig.model,
-      messages: request.messages,
+      messages: request.messages.map(toApiMessage),
       max_tokens: request.maxTokens,
       temperature: request.temperature,
       // deepseek-flash thinks by default, which is slower and bills reasoning tokens.
       thinking: { type: 'disabled' },
       ...(request.json ? { response_format: { type: 'json_object' } } : {}),
+      ...(request.tools?.length ? {
+        tools: request.tools.map((tool) => ({ type: 'function', function: tool })),
+        tool_choice: request.toolChoice ?? 'auto',
+      } : {}),
       ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}),
     }),
   });
@@ -124,12 +169,23 @@ export async function* readSseData(body: ReadableStream<Uint8Array>): AsyncGener
   }
 }
 
+interface StreamChunk {
+  choices?: Array<{
+    delta?: {
+      content?: unknown;
+      tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }>;
+    };
+  }>;
+  usage?: DeepSeekUsage;
+}
+
 /**
  * Starts a streamed completion. Resolves once DeepSeek accepts the request
  * (so callers can still fall back before sending anything), then yields text
- * deltas. Usage is recorded when the stream ends or is cancelled.
+ * deltas and, at the end, any tool calls. Usage is recorded when the stream
+ * ends or is cancelled.
  */
-export async function openChatStream(request: AiRequest): Promise<AsyncGenerator<string>> {
+export async function openChatStream(request: AiRequest): Promise<AsyncGenerator<ChatStreamEvent>> {
   const startedAt = new Date();
   const response = await postToDeepSeek(request, true);
   const body = response.body;
@@ -137,18 +193,31 @@ export async function openChatStream(request: AiRequest): Promise<AsyncGenerator
 
   return (async function* () {
     let usage: TokenUsage | null = null;
+    // Tool calls arrive in pieces: the first carries the id and name, later
+    // ones append to the arguments of the call with the same index.
+    const calls = new Map<number, AiToolCall>();
     try {
       for await (const data of readSseData(body)) {
-        let chunk: { choices?: Array<{ delta?: { content?: unknown } }>; usage?: DeepSeekUsage };
+        let chunk: StreamChunk;
         try {
           chunk = JSON.parse(data);
         } catch {
           continue;
         }
         if (chunk.usage) usage = toTokenUsage(chunk.usage);
-        const delta = chunk.choices?.[0]?.delta?.content;
-        if (typeof delta === 'string' && delta) yield delta;
+        const delta = chunk.choices?.[0]?.delta;
+        if (typeof delta?.content === 'string' && delta.content) yield { type: 'text', text: delta.content };
+        for (const part of delta?.tool_calls ?? []) {
+          const index = part.index ?? 0;
+          const call = calls.get(index) ?? { id: '', name: '', arguments: '' };
+          if (part.id) call.id = part.id;
+          if (part.function?.name) call.name += part.function.name;
+          if (part.function?.arguments) call.arguments += part.function.arguments;
+          calls.set(index, call);
+        }
       }
+      const finished = [...calls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call).filter((call) => call.name);
+      if (finished.length) yield { type: 'tool_calls', calls: finished };
     } finally {
       // A stream cut short (the visitor closed the chat) never reports usage.
       // DeepSeek may keep generating after the disconnect, so assume the full

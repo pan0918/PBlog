@@ -26,7 +26,8 @@ export default function ClientDecorations() {
       {!isAdmin && <div className="hidden md:block"><GlobalToolbox /></div>}
       {!isAdmin && <div className="md:hidden block"><MobileBackButton /></div>}
       {!isAdmin && <div className="hidden md:block"><ClickEffect /></div>}
-      {!isAdmin && <div className="hidden md:block"><CyberCat /></div>}
+      {/* Desktop shows the draggable cat; phones get a small button and a bottom sheet. */}
+      {!isAdmin && <CyberCat />}
     </>
   );
 }

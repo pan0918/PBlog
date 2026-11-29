@@ -121,7 +121,7 @@ test("streamed chat disables thinking, yields deltas, and records reported usage
       maxTokens: 50,
     });
     let text = "";
-    for await (const delta of deltas) text += delta;
+    for await (const event of deltas) text += event.text;
     assert.equal(text, "你好喵~");
 
     assert.equal(requests.length, 1);
@@ -150,7 +150,7 @@ test("a chat stream cut short records a high estimate instead of nothing", async
       messages: [{ role: "user", content: "一二三四五" }],
       maxTokens: 200,
     });
-    assert.deepEqual(await deltas.next(), { value: "第一段", done: false });
+    assert.deepEqual(await deltas.next(), { value: { type: "text", text: "第一段" }, done: false });
     await deltas.return(undefined);
   });
 
@@ -276,7 +276,7 @@ test("the cat chat uses only the server key, with rate limits and a monthly budg
   assert.doesNotMatch(route, /apiKey|baseUrl|allowedApiHosts|GEMINI/i);
 
   assert.doesNotMatch(cat, /apiKey|localStorage|pet-config/i);
-  assert.match(cat, /TextDecoderStream/);
+  assert.match(cat, /readPetEvents\(res\.body\)/);
   assert.doesNotMatch(siteConfig, /allowedApiHosts|geminiConfig/);
   assert.match(siteConfig, /monthlyBudgetUsd/);
 });
