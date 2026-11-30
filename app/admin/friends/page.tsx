@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import { loadAdminJson, peekAdminData } from '../components/adminData';
 import ToastMessage from '../components/ToastMessage';
 
 interface Friend {
@@ -19,18 +20,18 @@ interface Friend {
 
 export default function AdminFriendsPage() {
   const router = useRouter();
-  const [friends, setFriends] = useState<Friend[]>([]);
-  const [loading, setLoading] = useState(true);
+  // A page opened before shows its last data at once while it refreshes.
+  const [friends, setFriends] = useState<Friend[]>(() => peekAdminData<Friend[]>('/api/admin/friends') ?? []);
+  const [loading, setLoading] = useState(() => !peekAdminData('/api/admin/friends'));
   const { toast, showToast } = useAdminToast();
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
 
   const fetchFriends = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await fetch('/api/admin/friends', { signal });
-      const data = await res.json();
+      const data = await loadAdminJson<Friend[]>('/api/admin/friends');
       if (signal?.aborted) return;
-      if (data.ok) { setFriends(data.data || []); setPage(1); }
+      if (data.ok) setFriends(data.data || []);
     } catch {
       if (!signal?.aborted) showToast('error', '加载友链列表失败');
     } finally {
@@ -60,8 +61,9 @@ export default function AdminFriendsPage() {
     }
   };
 
-  const totalPages = Math.ceil(friends.length / PAGE_SIZE);
-  const displayFriends = friends.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // A refresh or a delete can leave fewer pages than the one being viewed.
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(friends.length / PAGE_SIZE)));
+  const displayFriends = friends.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   if (loading) {
     return (
@@ -135,7 +137,7 @@ export default function AdminFriendsPage() {
           </table>
         </div>
         <div style={{ padding: '16px 0' }}>
-          <Pagination page={page} total={friends.length} pageSize={PAGE_SIZE} onChange={setPage} />
+          <Pagination page={currentPage} total={friends.length} pageSize={PAGE_SIZE} onChange={setPage} />
         </div>
       </div>
     </div>

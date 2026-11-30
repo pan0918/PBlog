@@ -23,8 +23,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const parsed = updateTagSchema.safeParse(body);
   if (!parsed.success) return error(parsed.error.issues.map(e => e.message).join('; '));
   try {
-    const affectedSlugs = await getPostSlugsByTagId(id);
-    await updateTag(id, parsed.data);
+    // The rename doesn't change which posts are affected, so look them up alongside it.
+    const [affectedSlugs] = await Promise.all([getPostSlugsByTagId(id), updateTag(id, parsed.data)]);
     revalidateAfterPost(affectedSlugs);
     return success(await getTagById(id));
   } catch (err: unknown) {

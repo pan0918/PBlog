@@ -4,9 +4,9 @@ import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import { loadAdminJson, peekAdminData, prefetchPostEditor } from '../components/adminData';
 import ToastMessage from '../components/ToastMessage';
 
 interface Post {
@@ -20,19 +20,18 @@ interface Post {
 }
 
 export default function AdminPostsPage() {
-  const router = useRouter();
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [loading, setLoading] = useState(true);
+  // A page opened before shows its last data at once while it refreshes.
+  const [posts, setPosts] = useState<Post[]>(() => peekAdminData<Post[]>('/api/admin/posts') ?? []);
+  const [loading, setLoading] = useState(() => !peekAdminData('/api/admin/posts'));
   const { toast, showToast } = useAdminToast();
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
 
   const fetchPosts = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await fetch('/api/admin/posts', { signal });
-      const data = await res.json();
+      const data = await loadAdminJson<Post[]>('/api/admin/posts');
       if (signal?.aborted) return;
-      if (data.ok) { setPosts(data.data || []); setPage(1); }
+      if (data.ok) setPosts(data.data || []);
     } catch {
       if (!signal?.aborted) showToast('error', '加载文章列表失败');
     } finally {
@@ -62,8 +61,9 @@ export default function AdminPostsPage() {
     }
   };
 
-  const totalPages = Math.ceil(posts.length / PAGE_SIZE);
-  const displayPosts = posts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // A refresh or a delete can leave fewer pages than the one being viewed.
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(posts.length / PAGE_SIZE)));
+  const displayPosts = posts.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   if (loading) {
     return (
@@ -84,7 +84,7 @@ export default function AdminPostsPage() {
       <div className="admin-card">
         <div className="admin-card-header">
           <h4>全部文章</h4>
-          <Link href="/admin/posts/new" className="admin-btn admin-btn-primary">
+          <Link href="/admin/posts/new" className="admin-btn admin-btn-primary" onMouseEnter={() => prefetchPostEditor()} onFocus={() => prefetchPostEditor()}>
             + 新建文章
           </Link>
         </div>
@@ -133,12 +133,14 @@ export default function AdminPostsPage() {
                     {post.published_at ? new Date(post.published_at).toLocaleDateString('zh-CN') : '-'}
                   </td>
                   <td style={{ textAlign: 'right' }}>
-                    <button
-                      onClick={() => router.push(`/admin/posts/${post.id}/edit`)}
+                    <Link
+                      href={`/admin/posts/${post.id}/edit`}
                       className="admin-btn-text"
+                      onMouseEnter={() => prefetchPostEditor(post.id)}
+                      onFocus={() => prefetchPostEditor(post.id)}
                     >
                       编辑
-                    </button>
+                    </Link>
                     <button
                       onClick={() => handleDelete(post.id, post.title)}
                       className="admin-btn-text danger"
@@ -152,7 +154,7 @@ export default function AdminPostsPage() {
           </table>
         </div>
         <div style={{ padding: '16px 0' }}>
-          <Pagination page={page} total={posts.length} pageSize={PAGE_SIZE} onChange={setPage} />
+          <Pagination page={currentPage} total={posts.length} pageSize={PAGE_SIZE} onChange={setPage} />
         </div>
       </div>
     </div>

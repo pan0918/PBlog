@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import { loadAdminJson, peekAdminData } from '../components/adminData';
 import ToastMessage from '../components/ToastMessage';
 
 interface Category {
@@ -17,8 +18,9 @@ interface Category {
 }
 
 export default function AdminCategoriesPage() {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+  // A page opened before shows its last data at once while it refreshes.
+  const [categories, setCategories] = useState<Category[]>(() => peekAdminData<Category[]>('/api/admin/categories') ?? []);
+  const [loading, setLoading] = useState(() => !peekAdminData('/api/admin/categories'));
   const { toast, showToast } = useAdminToast();
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
@@ -28,10 +30,9 @@ export default function AdminCategoriesPage() {
 
   const fetchCategories = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await fetch('/api/admin/categories', { signal });
-      const data = await res.json();
+      const data = await loadAdminJson<Category[]>('/api/admin/categories');
       if (signal?.aborted) return;
-      if (data.ok) { setCategories(data.data || []); setPage(1); }
+      if (data.ok) setCategories(data.data || []);
     } catch {
       if (!signal?.aborted) showToast('error', '加载分类列表失败');
     } finally {
@@ -96,8 +97,9 @@ export default function AdminCategoriesPage() {
     }
   };
 
-  const totalPages = Math.ceil(categories.length / PAGE_SIZE);
-  const displayCategories = categories.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // A refresh or a delete can leave fewer pages than the one being viewed.
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(categories.length / PAGE_SIZE)));
+  const displayCategories = categories.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   if (loading) {
     return (
@@ -239,7 +241,7 @@ export default function AdminCategoriesPage() {
           </table>
         </div>
         <div style={{ padding: '16px 0' }}>
-          <Pagination page={page} total={categories.length} pageSize={PAGE_SIZE} onChange={setPage} />
+          <Pagination page={currentPage} total={categories.length} pageSize={PAGE_SIZE} onChange={setPage} />
         </div>
       </div>
     </div>

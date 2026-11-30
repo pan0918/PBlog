@@ -282,15 +282,15 @@ export async function listAdminComments(input: { query?: string; status?: string
     args.push(input.status);
   }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const countResult = await db.execute({
+  const offset = (page - 1) * pageSize;
+  // The total and the page go in one batch: a single round trip to the database.
+  const [countResult, result] = await db.batch([{
     sql: `SELECT COUNT(*) AS count FROM post_comments c
           LEFT JOIN public_users u ON u.id = c.public_user_id
           LEFT JOIN admin_users a ON a.id = c.admin_user_id
           LEFT JOIN posts p ON p.id = c.post_id ${whereSql}`,
     args,
-  });
-  const offset = (page - 1) * pageSize;
-  const result = await db.execute({
+  }, {
     sql: `SELECT c.id, c.post_id, c.parent_id, c.content, c.status, c.created_at, c.edited_at,
                  COALESCE(u.username, a.username, '已注销用户') AS author_name,
                  CASE WHEN c.admin_user_id IS NOT NULL THEN 1 ELSE 0 END AS is_author,
@@ -301,7 +301,7 @@ export async function listAdminComments(input: { query?: string; status?: string
           LEFT JOIN posts p ON p.id = c.post_id
           ${whereSql} ORDER BY c.created_at DESC, c.id DESC LIMIT ? OFFSET ?`,
     args: [...args, pageSize, offset],
-  });
+  }], 'read');
   return { items: result.rows, total: Number(countResult.rows[0]?.count || 0), page, pageSize };
 }
 

@@ -1,31 +1,13 @@
 import { NextRequest } from 'next/server';
 import { requireAdmin, success, error, readBody } from '../../../../lib/admin/api-helpers';
 import { createAlbumSchema } from '../../../../lib/admin/validators';
-import { getAdminAlbums, createAlbum } from '../../../../lib/db/albums';
+import { getAdminAlbumsWithPhotoCount, createAlbum } from '../../../../lib/db/albums';
 import { revalidateAfterAlbum } from '../../../../lib/admin/revalidate';
-import { db } from '../../../../lib/db';
 
 export async function GET() {
   const { error: authErr } = await requireAdmin();
   if (authErr) return authErr;
-  const albums = await getAdminAlbums();
-
-  // Add photo count for each album
-  const albumsWithCount = await Promise.all(
-    albums.map(async (album) => {
-      try {
-        const result = await db.execute({
-          sql: `SELECT COUNT(*) as count FROM photos WHERE album_id = ? AND deleted_at IS NULL`,
-          args: [album.id],
-        });
-        return { ...album, photo_count: Number(result.rows[0]?.count ?? 0) };
-      } catch {
-        return { ...album, photo_count: 0 };
-      }
-    })
-  );
-
-  return success(albumsWithCount);
+  return success(await getAdminAlbumsWithPhotoCount());
 }
 
 export async function POST(request: NextRequest) {

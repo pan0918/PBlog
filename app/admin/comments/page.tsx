@@ -5,6 +5,7 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import { adminCommentsUrl, loadAdminJson, peekAdminData } from '../components/adminData';
 import ToastMessage from '../components/ToastMessage';
 
 type AdminComment = {
@@ -21,38 +22,38 @@ type AdminComment = {
   post_slug: string | null;
 };
 
+type CommentsPage = { items: AdminComment[]; total: number };
+
 const STATUS_TEXT: Record<AdminComment['status'], string> = { visible: '显示中', hidden: '已隐藏', spam: '垃圾', deleted: '已删除' };
 const STATUS_BADGE: Record<AdminComment['status'], string> = { visible: 'badge-success', hidden: 'badge-warning', spam: 'badge-default', deleted: 'badge-danger' };
 
 export default function AdminCommentsPage() {
-  const [comments, setComments] = useState<AdminComment[]>([]);
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('all');
   const [queryInput, setQueryInput] = useState('');
   const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(true);
+  const url = adminCommentsUrl({ page, query, status });
+  // The last list stays on screen (dimmed) while the next one loads.
+  const [data, setData] = useState<CommentsPage | undefined>(() => peekAdminData<CommentsPage>(url));
+  const [loading, setLoading] = useState(!data);
   const { toast, showToast } = useAdminToast();
   const pageSize = 20;
 
   const fetchComments = useCallback(async (signal?: AbortSignal) => {
+    const cached = peekAdminData<CommentsPage>(url);
+    if (cached) setData(cached);
     setLoading(true);
-    const params = new URLSearchParams({ page: String(page) });
-    if (query) params.set('query', query);
-    if (status !== 'all') params.set('status', status);
     try {
-      const response = await fetch(`/api/admin/comments?${params}`, { signal });
-      const payload = await response.json();
-      if (!response.ok || !payload.ok) throw new Error(payload.message || '加载失败');
+      const payload = await loadAdminJson<CommentsPage>(url);
       if (signal?.aborted) return;
-      setComments(payload.data.items || []);
-      setTotal(payload.data.total || 0);
+      if (!payload.ok || !payload.data) throw new Error(payload.message || '加载失败');
+      setData(payload.data);
     } catch (requestError) {
       if (!signal?.aborted) showToast('error', requestError instanceof Error ? requestError.message : '加载评论失败');
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [page, query, showToast, status]);
+  }, [showToast, url]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -79,6 +80,9 @@ export default function AdminCommentsPage() {
     setQuery(queryInput.trim());
   }
 
+  const comments = data?.items ?? [];
+  const total = data?.total ?? 0;
+
   return (
     <div>
       <ToastMessage toast={toast} />
@@ -94,8 +98,8 @@ export default function AdminCommentsPage() {
       </div>
       <div className="admin-card">
         <div className="admin-card-header"><h4>评论列表</h4><span className="admin-badge badge-default">共 {total} 条</span></div>
-        {loading ? <div className="admin-loading"><div className="admin-spinner" /> 加载中...</div> : (
-          <div className="admin-table-wrapper">
+        {!data ? <div className="admin-loading"><div className="admin-spinner" /> 加载中...</div> : (
+          <div className="admin-table-wrapper" aria-busy={loading}>
             <table className="admin-table">
               <thead><tr><th>评论者</th><th>文章</th><th>内容</th><th>状态</th><th>时间</th><th style={{ textAlign: 'right' }}>操作</th></tr></thead>
               <tbody>

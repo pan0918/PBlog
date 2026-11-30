@@ -19,9 +19,15 @@ export async function getPublishedAlbums(): Promise<AlbumRecord[]> {
   return result.rows as unknown as AlbumRecord[];
 }
 
-export async function getAdminAlbums(): Promise<AlbumRecord[]> {
-  const result = await db.execute(`SELECT * FROM albums WHERE deleted_at IS NULL ORDER BY sort_order ASC, updated_at DESC`);
-  return result.rows as unknown as AlbumRecord[];
+export type AdminAlbum = AlbumRecord & { photo_count: number };
+
+/** 后台相册列表，带每个相册的照片数，一次查询。 */
+export async function getAdminAlbumsWithPhotoCount(): Promise<AdminAlbum[]> {
+  const result = await db.execute(`
+    SELECT a.*, (SELECT COUNT(*) FROM photos p WHERE p.album_id = a.id AND p.deleted_at IS NULL) AS photo_count
+    FROM albums a WHERE a.deleted_at IS NULL ORDER BY a.sort_order ASC, a.updated_at DESC
+  `);
+  return result.rows.map((row) => ({ ...(row as unknown as AlbumRecord), photo_count: Number(row.photo_count ?? 0) }));
 }
 
 export async function getAlbumById(id: string): Promise<AlbumRecord | null> {

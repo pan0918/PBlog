@@ -11,6 +11,7 @@ import {
 import { siteConfig } from '../../siteConfig';
 import { useTheme } from '../../components/ThemeProvider';
 import CommandMenu, { type CommandItem } from './components/CommandMenu';
+import { adminCommentsUrl, adminUsersUrl, prefetchAdminJson, readUsersPageSize, watchAdminWrites } from './components/adminData';
 import './admin.css';
 
 interface NavItem {
@@ -72,6 +73,14 @@ const SUB_PAGES: Record<string, string> = { new: '新建', edit: '编辑', photo
 
 const COLLAPSED_KEY = 'admin-sidebar-collapsed';
 
+/** Starts the first request of a list page while its link is hovered or focused. */
+function prefetchListData(href: string) {
+  if (href === '/admin') return; // the dashboard renders on the server
+  if (href === '/admin/comments') return prefetchAdminJson(adminCommentsUrl({ page: 1 }));
+  if (href === '/admin/users') return prefetchAdminJson(adminUsersUrl({ page: 1, pageSize: readUsersPageSize() }));
+  prefetchAdminJson(`/api${href}`);
+}
+
 function useBreadcrumb(pathname: string) {
   const section = NAV_ITEMS
     .filter((item) => item.href === '/admin' ? pathname === '/admin' : pathname.startsWith(item.href))
@@ -91,6 +100,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  // Lists kept by adminData go stale on any write to the admin API, wherever it is made.
+  useEffect(() => watchAdminWrites(), []);
 
   // The sidebar state is remembered per browser; restore it without animating.
   useEffect(() => {
@@ -195,6 +207,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     className={`sidebar-item ${isActive(item.href) ? 'active' : ''}`}
                     aria-current={isActive(item.href) ? 'page' : undefined}
                     title={collapsed ? item.name : undefined}
+                    onMouseEnter={() => prefetchListData(item.href)}
+                    onFocus={() => prefetchListData(item.href)}
                   >
                     <Icon aria-hidden="true" />
                     <span className="sidebar-item-label">{item.name}</span>

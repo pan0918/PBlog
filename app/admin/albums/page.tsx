@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import { loadAdminJson, peekAdminData } from '../components/adminData';
 import ToastMessage from '../components/ToastMessage';
 
 interface Album {
@@ -21,18 +22,18 @@ interface Album {
 
 export default function AdminAlbumsPage() {
   const router = useRouter();
-  const [albums, setAlbums] = useState<Album[]>([]);
-  const [loading, setLoading] = useState(true);
+  // A page opened before shows its last data at once while it refreshes.
+  const [albums, setAlbums] = useState<Album[]>(() => peekAdminData<Album[]>('/api/admin/albums') ?? []);
+  const [loading, setLoading] = useState(() => !peekAdminData('/api/admin/albums'));
   const { toast, showToast } = useAdminToast();
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
 
   const fetchAlbums = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await fetch('/api/admin/albums', { signal });
-      const data = await res.json();
+      const data = await loadAdminJson<Album[]>('/api/admin/albums');
       if (signal?.aborted) return;
-      if (data.ok) { setAlbums(data.data || []); setPage(1); }
+      if (data.ok) setAlbums(data.data || []);
     } catch {
       if (!signal?.aborted) showToast('error', '加载相册列表失败');
     } finally {
@@ -62,8 +63,9 @@ export default function AdminAlbumsPage() {
     }
   };
 
-  const totalPages = Math.ceil(albums.length / PAGE_SIZE);
-  const displayAlbums = albums.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // A refresh or a delete can leave fewer pages than the one being viewed.
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(albums.length / PAGE_SIZE)));
+  const displayAlbums = albums.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   if (loading) {
     return (
@@ -145,7 +147,7 @@ export default function AdminAlbumsPage() {
         </div>
       )}
       <div style={{ padding: '16px 0' }}>
-        <Pagination page={page} total={albums.length} pageSize={PAGE_SIZE} onChange={setPage} />
+        <Pagination page={currentPage} total={albums.length} pageSize={PAGE_SIZE} onChange={setPage} />
       </div>
     </div>
   );

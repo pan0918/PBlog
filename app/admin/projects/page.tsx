@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import { loadAdminJson, peekAdminData } from '../components/adminData';
 import ToastMessage from '../components/ToastMessage';
 
 interface Project {
@@ -21,18 +22,18 @@ interface Project {
 
 export default function AdminProjectsPage() {
   const router = useRouter();
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loading, setLoading] = useState(true);
+  // A page opened before shows its last data at once while it refreshes.
+  const [projects, setProjects] = useState<Project[]>(() => peekAdminData<Project[]>('/api/admin/projects') ?? []);
+  const [loading, setLoading] = useState(() => !peekAdminData('/api/admin/projects'));
   const { toast, showToast } = useAdminToast();
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
 
   const fetchProjects = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await fetch('/api/admin/projects', { signal });
-      const data = await res.json();
+      const data = await loadAdminJson<Project[]>('/api/admin/projects');
       if (signal?.aborted) return;
-      if (data.ok) { setProjects(data.data || []); setPage(1); }
+      if (data.ok) setProjects(data.data || []);
     } catch {
       if (!signal?.aborted) showToast('error', '加载项目列表失败');
     } finally {
@@ -62,8 +63,9 @@ export default function AdminProjectsPage() {
     }
   };
 
-  const totalPages = Math.ceil(projects.length / PAGE_SIZE);
-  const displayProjects = projects.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // A refresh or a delete can leave fewer pages than the one being viewed.
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(projects.length / PAGE_SIZE)));
+  const displayProjects = projects.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   if (loading) {
     return (
@@ -140,7 +142,7 @@ export default function AdminProjectsPage() {
           </table>
         </div>
         <div style={{ padding: '16px 0' }}>
-          <Pagination page={page} total={projects.length} pageSize={PAGE_SIZE} onChange={setPage} />
+          <Pagination page={currentPage} total={projects.length} pageSize={PAGE_SIZE} onChange={setPage} />
         </div>
       </div>
     </div>

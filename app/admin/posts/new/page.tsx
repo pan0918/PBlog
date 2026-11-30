@@ -7,6 +7,7 @@ import PostEditorWorkspace, {
   type PostEditorForm,
   type PostEditorTag,
 } from '../../components/PostEditorWorkspace';
+import { loadAdminJson } from '../../components/adminData';
 
 const initialForm: PostEditorForm = {
   title: '',
@@ -28,12 +29,11 @@ export default function NewPostPage() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [catRes, tagRes] = await Promise.all([
-          fetch('/api/admin/categories'),
-          fetch('/api/admin/tags'),
+        // Usually already on their way: hovering the new-post link starts these.
+        const [catData, tagData] = await Promise.all([
+          loadAdminJson<PostEditorCategory[]>('/api/admin/categories'),
+          loadAdminJson<PostEditorTag[]>('/api/admin/tags'),
         ]);
-        const catData = await catRes.json();
-        const tagData = await tagRes.json();
         if (catData.ok) setCategories(catData.data || []);
         if (tagData.ok) setTags(tagData.data || []);
       } catch {

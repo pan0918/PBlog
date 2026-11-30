@@ -5,6 +5,7 @@ import '../admin.css';
 import { useCallback, useEffect, useState } from 'react';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import { loadAdminJson, peekAdminData } from '../components/adminData';
 import ToastMessage from '../components/ToastMessage';
 
 interface Song {
@@ -21,8 +22,9 @@ interface Song {
 }
 
 export default function AdminSongsPage() {
-  const [songs, setSongs] = useState<Song[]>([]);
-  const [loading, setLoading] = useState(true);
+  // A page opened before shows its last data at once while it refreshes.
+  const [songs, setSongs] = useState<Song[]>(() => peekAdminData<Song[]>('/api/admin/songs') ?? []);
+  const [loading, setLoading] = useState(() => !peekAdminData('/api/admin/songs'));
   const { toast, showToast } = useAdminToast();
   const [page, setPage] = useState(1);
   const [showForm, setShowForm] = useState(false);
@@ -32,10 +34,9 @@ export default function AdminSongsPage() {
 
   const fetchSongs = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await fetch('/api/admin/songs', { signal });
-      const data = await res.json();
+      const data = await loadAdminJson<Song[]>('/api/admin/songs');
       if (signal?.aborted) return;
-      if (data.ok) { setSongs(data.data || []); setPage(1); }
+      if (data.ok) setSongs(data.data || []);
     } catch {
       if (!signal?.aborted) showToast('error', '加载歌曲列表失败');
     } finally {
@@ -111,8 +112,9 @@ export default function AdminSongsPage() {
     }
   };
 
-  const totalPages = Math.ceil(songs.length / PAGE_SIZE);
-  const displaySongs = songs.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // A refresh or a delete can leave fewer pages than the one being viewed.
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(songs.length / PAGE_SIZE)));
+  const displaySongs = songs.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   if (loading) {
     return (
@@ -227,7 +229,7 @@ export default function AdminSongsPage() {
         </div>
       )}
       <div style={{ padding: '16px 0' }}>
-        <Pagination page={page} total={songs.length} pageSize={PAGE_SIZE} onChange={setPage} />
+        <Pagination page={currentPage} total={songs.length} pageSize={PAGE_SIZE} onChange={setPage} />
       </div>
     </div>
   );

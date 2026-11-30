@@ -691,6 +691,12 @@ body:has(.admin-root) .effect-layer {
   border: 1px solid var(--admin-border);
   border-radius: var(--admin-radius);
   overflow-x: auto;
+  transition: opacity 0.15s;
+}
+
+/* A list that is refreshing stays readable but looks busy. */
+.admin-table-wrapper[aria-busy="true"] {
+  opacity: 0.6;
 }
 
 .admin-table {
@@ -943,7 +949,7 @@ body:has(.admin-root) .effect-layer {
 }
 
 html.dark .admin-input {
-  background: rgba(30, 41, 59, 0.3);
+  background-color: rgba(30, 41, 59, 0.3);
 }
 
 .admin-input:focus {
@@ -1160,6 +1166,24 @@ button.admin-chip {
   color: var(--admin-text-muted);
 }
 
+.admin-pagination-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 8px;
+  font-size: 13px;
+  color: var(--admin-text-muted);
+}
+
+.admin-pagination-size .admin-input {
+  width: auto;
+  height: 32px;
+  padding: 0 28px 0 10px;
+  background-position: right 8px center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* --- Empty state --- */
 .admin-empty {
   padding: 48px 20px;
@@ -1204,6 +1228,17 @@ button.admin-chip {
 
 @keyframes admin-spin {
   to { transform: rotate(360deg); }
+}
+
+/* Placeholder shapes shown while a route loads. */
+.admin-skeleton {
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-bg-muted);
+  animation: admin-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes admin-pulse {
+  50% { opacity: 0.5; }
 }
 
 /* --- Dashboard blocks --- */
@@ -2074,5 +2109,9 @@ a.admin-list-row:hover {
   .admin-root *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .admin-root .admin-skeleton {
+    animation: none;
   }
 }

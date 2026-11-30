@@ -2,16 +2,18 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-test("post and tag writes use one explicit write transaction", async () => {
+test("post and tag writes are atomic and take one round trip", async () => {
   const posts = await readFile("lib/db/posts.ts", "utf8");
 
   assert.match(posts, /createPostWithTags/);
   assert.match(posts, /updatePostWithTags/);
-  assert.match(posts, /db\.transaction\(['"]write['"]\)/);
-  assert.match(posts, /transaction\.commit\(\)/);
-  assert.match(posts, /transaction\.close\(\)/);
-  assert.match(posts, /transaction\.execute\(\{\s*sql:\s*`DELETE FROM post_tags/s);
-  assert.match(posts, /transaction\.execute\(\{\s*sql:\s*`INSERT INTO post_tags/s);
+  // A write batch runs as one transaction: everything applies or nothing does.
+  assert.equal((posts.match(/db\.batch\([\s\S]*?'write'\)/g) || []).length, 2);
+  assert.doesNotMatch(posts, /db\.transaction\(/);
+  assert.match(posts, /DELETE FROM post_tags WHERE post_id = \?/);
+  assert.match(posts, /INSERT INTO post_tags \(post_id, tag_id\)/);
+  // No per-post tag queries in the list.
+  assert.doesNotMatch(posts, /for \(const post of posts\)/);
 });
 
 test("post updates return the previous slug and revalidate old and new paths", async () => {

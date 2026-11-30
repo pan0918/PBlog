@@ -3,8 +3,10 @@
 import { Inbox } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { DEFAULT_PUBLIC_AVATAR_URL } from '../../../lib/public-auth/presentation';
+import { USERS_PAGE_SIZES } from '../../../lib/admin/users-page-size';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import { adminUsersUrl, loadAdminJson, peekAdminData, readUsersPageSize, saveUsersPageSize } from '../components/adminData';
 import ToastMessage from '../components/ToastMessage';
 
 type AdminPublicUser = {
@@ -19,38 +21,40 @@ type AdminPublicUser = {
   created_at: string;
 };
 
+type UsersPage = { items: AdminPublicUser[]; total: number };
+
 const STATUS_TEXT: Record<AdminPublicUser['status'], string> = { active: '正常', muted: '禁言', banned: '封禁' };
 const STATUS_BADGE: Record<AdminPublicUser['status'], string> = { active: 'badge-success', muted: 'badge-warning', banned: 'badge-danger' };
 
 export default function AdminUsersPage() {
-  const [users, setUsers] = useState<AdminPublicUser[]>([]);
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  // The saved size only shows once a list has loaded, and the server never has
+  // one, so reading it here keeps the server HTML and the first render alike.
+  const [pageSize, setPageSize] = useState(readUsersPageSize);
   const [status, setStatus] = useState('all');
   const [queryInput, setQueryInput] = useState('');
   const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(true);
+  const url = adminUsersUrl({ page, pageSize, query, status });
+  // The last list stays on screen (dimmed) while the next one loads.
+  const [data, setData] = useState<UsersPage | undefined>(() => peekAdminData<UsersPage>(url));
+  const [loading, setLoading] = useState(!data);
   const { toast, showToast } = useAdminToast();
-  const pageSize = 20;
 
   const fetchUsers = useCallback(async (signal?: AbortSignal) => {
+    const cached = peekAdminData<UsersPage>(url);
+    if (cached) setData(cached);
     setLoading(true);
-    const params = new URLSearchParams({ page: String(page) });
-    if (query) params.set('query', query);
-    if (status !== 'all') params.set('status', status);
     try {
-      const response = await fetch(`/api/admin/users?${params}`, { signal });
-      const payload = await response.json();
-      if (!response.ok || !payload.ok) throw new Error(payload.message || '加载失败');
+      const payload = await loadAdminJson<UsersPage>(url);
       if (signal?.aborted) return;
-      setUsers(payload.data.items || []);
-      setTotal(payload.data.total || 0);
+      if (!payload.ok || !payload.data) throw new Error(payload.message || '加载失败');
+      setData(payload.data);
     } catch (requestError) {
       if (!signal?.aborted) showToast('error', requestError instanceof Error ? requestError.message : '加载用户失败');
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [page, query, showToast, status]);
+  }, [showToast, url]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -102,6 +106,15 @@ export default function AdminUsersPage() {
     setQuery(queryInput.trim());
   }
 
+  function changePageSize(size: number) {
+    saveUsersPageSize(size);
+    setPageSize(size);
+    setPage(1);
+  }
+
+  const users = data?.items ?? [];
+  const total = data?.total ?? 0;
+
   return (
     <div>
       <ToastMessage toast={toast} />
@@ -117,14 +130,14 @@ export default function AdminUsersPage() {
       </div>
       <div className="admin-card">
         <div className="admin-card-header"><h4>注册用户</h4><span className="admin-badge badge-default">共 {total} 人</span></div>
-        {loading ? <div className="admin-loading"><div className="admin-spinner" /> 加载中...</div> : (
-          <div className="admin-table-wrapper">
+        {!data ? <div className="admin-loading"><div className="admin-spinner" /> 加载中...</div> : (
+          <div className="admin-table-wrapper" aria-busy={loading}>
             <table className="admin-table">
               <thead><tr><th>用户</th><th>注册邮箱</th><th>状态</th><th>注册/登录</th><th style={{ textAlign: 'right' }}>操作</th></tr></thead>
               <tbody>
                 {users.length === 0 ? <tr><td colSpan={5}><div className="admin-empty"><Inbox className="icon" aria-hidden="true" /><p>没有符合条件的用户</p></div></td></tr> : users.map((user) => (
                   <tr key={user.id}>
-                    <td><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><img src={user.avatar_url || DEFAULT_PUBLIC_AVATAR_URL} alt="" style={{ width: 36, height: 36, borderRadius: 10, objectFit: 'cover' }} /><div><strong>{user.username}</strong>{Boolean(user.must_change_password) && <div style={{ color: 'var(--admin-warning)', fontSize: 11 }}>等待修改临时密码</div>}</div></div></td>
+                    <td><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><img src={user.avatar_url || DEFAULT_PUBLIC_AVATAR_URL} alt="" style={{ width: 36, height: 36, flexShrink: 0, borderRadius: 10, objectFit: 'cover' }} /><div><strong>{user.username}</strong>{Boolean(user.must_change_password) && <div style={{ color: 'var(--admin-warning)', fontSize: 11 }}>等待修改临时密码</div>}</div></div></td>
                     <td>{user.email}</td>
                     <td><span className={`admin-badge ${STATUS_BADGE[user.status]}`}>{STATUS_TEXT[user.status]}</span>{user.status === 'muted' && <div style={{ marginTop: 4, fontSize: 11, opacity: 0.6 }}>{user.muted_until ? `至 ${new Date(user.muted_until).toLocaleString('zh-CN')}` : '永久禁言'}</div>}</td>
                     <td style={{ fontSize: 12, lineHeight: 1.7, opacity: 0.7 }}><div>注册 {new Date(user.created_at).toLocaleDateString('zh-CN')}</div><div>{user.last_login_at ? `登录 ${new Date(user.last_login_at).toLocaleString('zh-CN')}` : '尚未登录'}</div></td>
@@ -140,7 +153,11 @@ export default function AdminUsersPage() {
             </table>
           </div>
         )}
-        <div style={{ paddingTop: 16 }}><Pagination page={page} total={total} pageSize={pageSize} onChange={setPage} /></div>
+        {data && (
+          <div style={{ paddingTop: 16 }}>
+            <Pagination page={page} total={total} pageSize={pageSize} onChange={setPage} pageSizeOptions={USERS_PAGE_SIZES} onPageSizeChange={changePageSize} />
+          </div>
+        )}
       </div>
     </div>
   );

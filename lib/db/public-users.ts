@@ -107,13 +107,16 @@ export async function listAdminPublicUsers(input: { query?: string; status?: str
     args.push(input.status);
   }
   const whereSql = `WHERE ${where.join(' AND ')}`;
-  const countResult = await db.execute({ sql: `SELECT COUNT(*) AS count FROM public_users ${whereSql}`, args });
-  const result = await db.execute({
-    sql: `SELECT id, username, email, avatar_url, status, muted_until, must_change_password,
-                 last_login_at, created_at, updated_at
-          FROM public_users ${whereSql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
-    args: [...args, pageSize, (page - 1) * pageSize],
-  });
+  // The total and the page go in one batch: a single round trip to the database.
+  const [countResult, result] = await db.batch([
+    { sql: `SELECT COUNT(*) AS count FROM public_users ${whereSql}`, args },
+    {
+      sql: `SELECT id, username, email, avatar_url, status, muted_until, must_change_password,
+                   last_login_at, created_at, updated_at
+            FROM public_users ${whereSql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+      args: [...args, pageSize, (page - 1) * pageSize],
+    },
+  ], 'read');
   return { items: result.rows, total: Number(countResult.rows[0]?.count || 0), page, pageSize };
 }
 

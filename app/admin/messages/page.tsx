@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import { loadAdminJson, peekAdminData } from '../components/adminData';
 import ToastMessage from '../components/ToastMessage';
 
 interface Message {
@@ -17,8 +18,9 @@ interface Message {
 }
 
 export default function AdminMessagesPage() {
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
+  // A page opened before shows its last data at once while it refreshes.
+  const [messages, setMessages] = useState<Message[]>(() => peekAdminData<Message[]>('/api/admin/messages') ?? []);
+  const [loading, setLoading] = useState(() => !peekAdminData('/api/admin/messages'));
   const { toast, showToast } = useAdminToast();
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
@@ -26,10 +28,9 @@ export default function AdminMessagesPage() {
 
   const fetchMessages = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await fetch('/api/admin/messages', { signal });
-      const data = await res.json();
+      const data = await loadAdminJson<Message[]>('/api/admin/messages');
       if (signal?.aborted) return;
-      if (data.ok) { setMessages(data.data || []); setPage(1); }
+      if (data.ok) setMessages(data.data || []);
     } catch {
       if (!signal?.aborted) showToast('error', '加载留言列表失败');
     } finally {
@@ -98,8 +99,9 @@ export default function AdminMessagesPage() {
   };
 
   const filtered = filter === 'all' ? messages : messages.filter((m) => m.status === filter);
-  const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
-  const displayMessages = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // A refresh or a delete can leave fewer pages than the one being viewed.
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
+  const displayMessages = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   useEffect(() => { setPage(1); }, [filter]);
 
@@ -203,7 +205,7 @@ export default function AdminMessagesPage() {
           </table>
         </div>
         <div style={{ padding: '16px 0' }}>
-          <Pagination page={page} total={filtered.length} pageSize={PAGE_SIZE} onChange={setPage} />
+          <Pagination page={currentPage} total={filtered.length} pageSize={PAGE_SIZE} onChange={setPage} />
         </div>
       </div>
     </div>

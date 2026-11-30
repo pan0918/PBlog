@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { requireAdmin, success } from '../../../../lib/admin/api-helpers';
+import { parseUsersPageSize } from '../../../../lib/admin/users-page-size';
 import { listAdminPublicUsers } from '../../../../lib/db/public-users';
 
 export async function GET(request: NextRequest) {
@@ -11,6 +12,6 @@ export async function GET(request: NextRequest) {
     query: searchParams.get('query') || '',
     status: searchParams.get('status') || '',
     page,
-    pageSize: 20,
+    pageSize: parseUsersPageSize(searchParams.get('pageSize')),
   }));
 }

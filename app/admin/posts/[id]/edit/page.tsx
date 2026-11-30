@@ -8,6 +8,7 @@ import PostEditorWorkspace, {
   type PostEditorForm,
   type PostEditorTag,
 } from '../../../components/PostEditorWorkspace';
+import { loadAdminJson } from '../../../components/adminData';
 
 interface AdminPostResponse extends Partial<PostEditorForm> {
   tags?: Array<{ id: string }>;
@@ -39,20 +40,18 @@ export default function EditPostPage() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [postRes, catRes, tagRes] = await Promise.all([
-          fetch(`/api/admin/posts/${id}`),
-          fetch('/api/admin/categories'),
-          fetch('/api/admin/tags'),
+        // Usually already on their way: hovering the edit link starts these.
+        const [postData, catData, tagData] = await Promise.all([
+          loadAdminJson<AdminPostResponse>(`/api/admin/posts/${id}`),
+          loadAdminJson<PostEditorCategory[]>('/api/admin/categories'),
+          loadAdminJson<PostEditorTag[]>('/api/admin/tags'),
         ]);
-        const postData = await postRes.json();
-        const catData = await catRes.json();
-        const tagData = await tagRes.json();
 
         if (catData.ok) setCategories(catData.data || []);
         if (tagData.ok) setTags(tagData.data || []);
 
         if (postData.ok && postData.data) {
-          const post = postData.data as AdminPostResponse;
+          const post = postData.data;
           setForm(toPostForm(post));
           setSelectedTagIds(Array.isArray(post.tags) ? post.tags.map((tag) => tag.id) : []);
         } else {

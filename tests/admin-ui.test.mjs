@@ -77,6 +77,8 @@ test("the admin shell is light: no UI library, no blur, no hidden animations", a
   // Dark mode follows the blog's own toggle rather than the OS setting.
   assert.match(css, /html\.dark \{[\s\S]*?--admin-bg:/);
   assert.doesNotMatch(css, /prefers-color-scheme/);
+  // The dark input colour must not wipe the select chevron, which is a background image.
+  assert.match(css, /html\.dark \.admin-input \{\s*background-color:/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
 
   // The command palette only exists while open, and leaves Ctrl/Cmd + K to the editor.

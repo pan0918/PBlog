@@ -9,6 +9,8 @@ export default function SplashScreen() {
 
   useEffect(() => {
     // Pure decorative overlay: the app underneath is always visible (no app-wide gate).
+    // The admin opens straight to work.
+    if (window.location.pathname.startsWith('/admin')) return;
     if (sessionStorage.getItem('hasSeenSplash') === 'true') {
       setShow(false);
       return;
