@@ -1,4 +1,5 @@
 "use client";
+import { Inbox } from 'lucide-react';
 import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -6,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import ToastMessage from '../components/ToastMessage';
 
 interface Project {
   id: number;
@@ -71,13 +73,7 @@ export default function AdminProjectsPage() {
 
   return (
     <div>
-      {toast && (
-        <div className={`fixed top-20 right-6 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-bold animate-fade-in ${
-          toast.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-        }`}>
-          {toast.message}
-        </div>
-      )}
+      <ToastMessage toast={toast} />
 
       <div className="admin-page-header">
         <h1>项目管理</h1>
@@ -109,7 +105,7 @@ export default function AdminProjectsPage() {
               {displayProjects.length === 0 ? (
                 <tr>
                   <td colSpan={7}>
-                    <div className="admin-empty"><div className="icon">📦</div><p>暂无项目</p></div>
+                    <div className="admin-empty"><Inbox className="icon" aria-hidden="true" /><p>暂无项目</p></div>
                   </td>
                 </tr>
               ) : displayProjects.map((project) => (
@@ -129,7 +125,7 @@ export default function AdminProjectsPage() {
                         查看
                       </a>
                     ) : (
-                      <span style={{ color: '#999' }}>-</span>
+                      <span style={{ color: 'var(--admin-text-muted)' }}>-</span>
                     )}
                   </td>
                   <td>

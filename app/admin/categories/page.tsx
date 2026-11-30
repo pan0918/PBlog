@@ -1,10 +1,12 @@
 "use client";
+import { Inbox } from 'lucide-react';
 import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import ToastMessage from '../components/ToastMessage';
 
 interface Category {
   id: number;
@@ -107,13 +109,7 @@ export default function AdminCategoriesPage() {
 
   return (
     <div>
-      {toast && (
-        <div className={`fixed top-20 right-6 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-bold animate-fade-in ${
-          toast.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-        }`}>
-          {toast.message}
-        </div>
-      )}
+      <ToastMessage toast={toast} />
 
       <div className="admin-page-header">
         <h1>分类管理</h1>
@@ -210,7 +206,7 @@ export default function AdminCategoriesPage() {
                 <tr>
                   <td colSpan={5}>
                     <div className="admin-empty">
-                      <div className="icon">📦</div>
+                      <Inbox className="icon" aria-hidden="true" />
                       <p>暂无分类</p>
                     </div>
                   </td>

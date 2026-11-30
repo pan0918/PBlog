@@ -1,4 +1,5 @@
 "use client";
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface PaginationProps {
   page: number;
@@ -21,24 +22,27 @@ export default function Pagination({ page, total, pageSize, onChange }: Paginati
 
   return (
     <div className="admin-pagination">
-      <span style={{ fontSize: 13, color: 'var(--admin-text-muted)', marginRight: 12 }}>
-        共 {total} 条
-      </span>
-      <button disabled={page <= 1} onClick={() => onChange(page - 1)}>上一页</button>
+      <span className="admin-pagination-total">共 {total} 条 · 第 {Math.min(page, totalPages)} / {totalPages} 页</span>
+      <button disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label="上一页">
+        <ChevronLeft aria-hidden="true" />
+      </button>
       {pages.map((p, i) =>
         typeof p === 'string' ? (
-          <span key={`ellipsis-${i}`} style={{ padding: '0 6px', color: 'var(--admin-text-muted)' }}>...</span>
+          <span key={`ellipsis-${i}`} className="admin-pagination-ellipsis">…</span>
         ) : (
           <button
             key={p}
             className={p === page ? 'active' : ''}
+            aria-current={p === page ? 'page' : undefined}
             onClick={() => onChange(p)}
           >
             {p}
           </button>
         )
       )}
-      <button disabled={page >= totalPages} onClick={() => onChange(page + 1)}>下一页</button>
+      <button disabled={page >= totalPages} onClick={() => onChange(page + 1)} aria-label="下一页">
+        <ChevronRight aria-hidden="true" />
+      </button>
     </div>
   );
 }

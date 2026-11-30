@@ -50,7 +50,7 @@ export default function NewPostPage() {
   }
 
   if (errorMessage) {
-    return <div className="admin-card" style={{ color: '#fa896b' }}>{errorMessage}</div>;
+    return <div className="admin-card" style={{ color: 'var(--admin-danger)' }}>{errorMessage}</div>;
   }
 
   return (

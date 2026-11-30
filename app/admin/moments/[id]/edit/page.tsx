@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useParams } from 'next/navigation';
 import { useAdminToast } from '../../../components/useAdminToast';
+import ToastMessage from '../../../components/ToastMessage';
 
 export default function EditMomentPage() {
   const router = useRouter();
@@ -88,13 +89,7 @@ export default function EditMomentPage() {
 
   return (
     <div>
-      {toast && (
-        <div className={`fixed top-20 right-6 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-bold animate-fade-in ${
-          toast.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-        }`}>
-          {toast.message}
-        </div>
-      )}
+      <ToastMessage toast={toast} />
 
       <div className="admin-page-header">
         <h1>编辑说说</h1>

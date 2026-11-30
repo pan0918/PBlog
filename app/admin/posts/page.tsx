@@ -1,4 +1,5 @@
 "use client";
+import { Inbox } from 'lucide-react';
 import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -6,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import ToastMessage from '../components/ToastMessage';
 
 interface Post {
   id: number;
@@ -73,17 +75,7 @@ export default function AdminPostsPage() {
 
   return (
     <div>
-      {toast && (
-        <div
-          className="fixed top-20 right-6 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-bold"
-          style={{
-            backgroundColor: toast.type === 'success' ? '#13deb9' : '#ff4d4f',
-            color: '#fff',
-          }}
-        >
-          {toast.message}
-        </div>
-      )}
+      <ToastMessage toast={toast} />
 
       <div className="admin-page-header">
         <h1>文章管理</h1>
@@ -114,7 +106,7 @@ export default function AdminPostsPage() {
                 <tr>
                   <td colSpan={6}>
                     <div className="admin-empty">
-                      <div className="icon">📦</div>
+                      <Inbox className="icon" aria-hidden="true" />
                       <p>暂无文章</p>
                     </div>
                   </td>

@@ -72,7 +72,7 @@ export default function EditPostPage() {
   }
 
   if (errorMessage || !form) {
-    return <div className="admin-card" style={{ color: '#fa896b' }}>{errorMessage || '文章不存在'}</div>;
+    return <div className="admin-card" style={{ color: 'var(--admin-danger)' }}>{errorMessage || '文章不存在'}</div>;
   }
 
   return (

@@ -3,6 +3,14 @@
 import { useEffect, useRef, useCallback, useImperativeHandle, forwardRef } from 'react';
 import type VditorType from 'vditor';
 import 'vditor/dist/index.css';
+import { useTheme } from '../../../components/ThemeProvider';
+
+/** Editor chrome, preview content and code highlighting for the site's light or dark theme. */
+function vditorTheme(dark: boolean) {
+  return dark
+    ? { editor: 'dark' as const, content: 'dark', code: 'github-dark' }
+    : { editor: 'classic' as const, content: 'light', code: 'github' };
+}
 
 interface VditorEditorProps {
   value: string;
@@ -43,6 +51,8 @@ const VditorEditor = forwardRef<VditorEditorHandle, VditorEditorProps>(
     const onReadyRef = useRef(onReady);
     const onSaveShortcutRef = useRef(onSaveShortcut);
     const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const readyRef = useRef(false);
+    const { isDark } = useTheme();
 
     onChangeRef.current = onChange;
     onReadyRef.current = onReady;
@@ -75,9 +85,12 @@ const VditorEditor = forwardRef<VditorEditorHandle, VditorEditorProps>(
 
       import('vditor').then(({ default: Vditor }) => {
         if (cancelled || editorRef.current) return;
+        // ThemeProvider syncs isDark after mount, so read the class the head script set.
+        const theme = vditorTheme(document.documentElement.classList.contains('dark'));
 
         const editor = new Vditor(containerRef.current!, {
           mode: 'ir',
+          theme: theme.editor,
           height: height || '100%',
           placeholder,
           value,
@@ -109,14 +122,14 @@ const VditorEditor = forwardRef<VditorEditorHandle, VditorEditorProps>(
           },
           tab: '    ',
           preview: {
-            theme: { current: 'light' },
+            theme: { current: theme.content },
             markdown: {
               toc: true,
               footnotes: true,
             },
             hljs: {
               enable: true,
-              style: 'github',
+              style: theme.code,
               lineNumber: true,
             },
             math: {
@@ -169,6 +182,7 @@ const VditorEditor = forwardRef<VditorEditorHandle, VditorEditorProps>(
             onSaveShortcutRef.current?.();
           },
           after: () => {
+            readyRef.current = true;
             onReadyRef.current?.();
           },
         });
@@ -183,6 +197,7 @@ const VditorEditor = forwardRef<VditorEditorHandle, VditorEditorProps>(
           try { editorRef.current.destroy(); } catch {}
           editorRef.current = null;
         }
+        readyRef.current = false;
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -190,6 +205,13 @@ const VditorEditor = forwardRef<VditorEditorHandle, VditorEditorProps>(
     useEffect(() => {
       return () => { if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current); };
     }, []);
+
+    // Follow the theme toggle once the editor is up.
+    useEffect(() => {
+      if (!readyRef.current || !editorRef.current) return;
+      const theme = vditorTheme(isDark);
+      editorRef.current.setTheme(theme.editor, theme.content, theme.code);
+    }, [isDark]);
 
     return (
       <div style={{

@@ -1,4 +1,5 @@
 "use client";
+import { Inbox } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AdminDrawer from './AdminDrawer';
 import { applySuggestion, type ProofreadResult, type ProofreadSuggestion } from '../../../lib/ai/proofread';
@@ -12,12 +13,13 @@ interface AiProofreadDrawerProps {
 
 type ItemState = 'pending' | 'applied' | 'ignored' | 'missing';
 
-const KIND_COLORS: Record<string, string> = {
-  错别字: '#ff4d4f',
-  语病: '#d48806',
-  标点: '#5D87FF',
-  用词: '#13a8a8',
-  其他: '#7987a1',
+/** Typos are errors; grammar is a warning; punctuation and wording are softer. */
+const KIND_BADGES: Record<string, string> = {
+  错别字: 'badge-danger',
+  语病: 'badge-warning',
+  标点: 'badge-info',
+  用词: 'badge-info',
+  其他: 'badge-default',
 };
 
 export default function AiProofreadDrawer({ open, onClose, getContent, applyContent }: AiProofreadDrawerProps) {
@@ -117,13 +119,13 @@ export default function AiProofreadDrawer({ open, onClose, getContent, applyCont
       {result && !loading && (
         <>
           {(result.truncated || result.failedChunks > 0) && (
-            <p style={{ margin: '0 0 12px', fontSize: 12, color: '#d48806' }}>
+            <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--admin-warning)' }}>
               {result.truncated ? '文章太长，只校对了前 20000 字。' : ''}
               {result.failedChunks > 0 ? `有 ${result.failedChunks} 段没校对成功，可以点「重新校对」。` : ''}
             </p>
           )}
           {suggestions.length === 0 ? (
-            <div className="admin-empty" style={{ padding: '40px 0' }}><div className="icon">✅</div><p>没发现明显的错误</p></div>
+            <div className="admin-empty" style={{ padding: '40px 0' }}><Inbox className="icon" aria-hidden="true" /><p>没发现明显的错误</p></div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {suggestions.map((item) => {
@@ -136,13 +138,13 @@ export default function AiProofreadDrawer({ open, onClose, getContent, applyCont
                     opacity: state === 'pending' ? 1 : 0.7,
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                      <span style={{ fontSize: 11, fontWeight: 600, padding: '1px 6px', borderRadius: 4, color: KIND_COLORS[item.kind], background: `${KIND_COLORS[item.kind]}1a` }}>{item.kind}</span>
+                      <span className={`admin-badge ${KIND_BADGES[item.kind]}`}>{item.kind}</span>
                       {item.reason && <span style={{ fontSize: 12, color: 'var(--admin-text-secondary)' }}>{item.reason}</span>}
                     </div>
                     <div style={{ fontSize: 14, lineHeight: 1.7, wordBreak: 'break-word' }}>
-                      <del style={{ color: '#cf1322', background: '#fff1f0', textDecorationColor: '#cf132299' }}>{item.original}</del>
+                      <del className="admin-diff-del">{item.original}</del>
                       <span style={{ margin: '0 6px', color: 'var(--admin-text-muted)' }}>→</span>
-                      <ins style={{ color: '#237804', background: '#f6ffed', textDecoration: 'none' }}>{item.replacement}</ins>
+                      <ins className="admin-diff-ins">{item.replacement}</ins>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 8 }}>
                       {state === 'pending' ? (

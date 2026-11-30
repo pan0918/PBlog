@@ -1,4 +1,5 @@
 "use client";
+import { Images, Inbox } from 'lucide-react';
 import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -6,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import ToastMessage from '../components/ToastMessage';
 
 interface Album {
   id: number;
@@ -71,13 +73,7 @@ export default function AdminAlbumsPage() {
 
   return (
     <div>
-      {toast && (
-        <div className={`fixed top-20 right-6 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-bold animate-fade-in ${
-          toast.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-        }`}>
-          {toast.message}
-        </div>
-      )}
+      <ToastMessage toast={toast} />
 
       <div className="admin-page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
@@ -91,7 +87,7 @@ export default function AdminAlbumsPage() {
       {displayAlbums.length === 0 ? (
         <div className="admin-card">
           <div className="admin-empty">
-            <div className="icon">📦</div>
+            <Inbox className="icon" aria-hidden="true" />
             <p>暂无相册</p>
           </div>
         </div>
@@ -100,11 +96,11 @@ export default function AdminAlbumsPage() {
           {displayAlbums.map((album) => (
             <div key={album.id} className="admin-card" style={{ padding: 0, overflow: 'hidden' }}>
               {/* Cover */}
-              <div style={{ position: 'relative', height: '200px', background: '#f0f0f0', overflow: 'hidden' }}>
+              <div style={{ position: 'relative', aspectRatio: '16 / 10', background: 'var(--admin-bg-muted)', overflow: 'hidden', borderBottom: '1px solid var(--admin-border)' }}>
                 {album.cover_url ? (
                   <img src={album.cover_url} alt={album.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 ) : (
-                  <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#949eb7', fontSize: '40px' }}>📸</div>
+                  <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--admin-text-muted)' }}><Images aria-hidden="true" style={{ width: 32, height: 32 }} /></div>
                 )}
                 <div style={{ position: 'absolute', top: '12px', right: '12px' }}>
                   <span className={`admin-badge ${album.status === 'published' ? 'badge-success' : 'badge-warning'}`}>
@@ -112,7 +108,7 @@ export default function AdminAlbumsPage() {
                   </span>
                 </div>
                 <div style={{ position: 'absolute', bottom: '12px', left: '12px' }}>
-                  <span className="admin-badge badge-default" style={{ background: 'rgba(0,0,0,0.5)', color: '#fff', backdropFilter: 'blur(4px)' }}>
+                  <span className="admin-badge admin-badge-overlay">
                     {album.photo_count || 0} 张照片
                   </span>
                 </div>

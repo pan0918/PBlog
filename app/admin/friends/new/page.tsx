@@ -4,6 +4,7 @@ import '../../admin.css';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAdminToast } from '../../components/useAdminToast';
+import ToastMessage from '../../components/ToastMessage';
 
 export default function NewFriendPage() {
   const router = useRouter();
@@ -50,13 +51,7 @@ export default function NewFriendPage() {
 
   return (
     <div>
-      {toast && (
-        <div className={`fixed top-20 right-6 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-bold animate-fade-in ${
-          toast.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-        }`}>
-          {toast.message}
-        </div>
-      )}
+      <ToastMessage toast={toast} />
 
       <div className="admin-page-header">
         <h1>新建友链</h1>

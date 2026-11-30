@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { FileSearch, LoaderCircle, PenLine, Sparkles } from 'lucide-react';
 import VditorEditor, { type VditorEditorHandle } from './VditorEditor';
 import AiDraftDrawer from './AiDraftDrawer';
 import AiProofreadDrawer from './AiProofreadDrawer';
 import { useAdminToast } from './useAdminToast';
+import ToastMessage from './ToastMessage';
 
 export interface PostEditorCategory {
   id: string;
@@ -287,13 +289,7 @@ export default function PostEditorWorkspace({
 
   return (
     <div style={{ maxWidth: 1240, margin: '0 auto' }}>
-      {toast && (
-        <div className={`fixed top-20 right-6 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-bold ${
-          toast.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-        }`}>
-          {toast.message}
-        </div>
-      )}
+      <ToastMessage toast={toast} />
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
         <div>
@@ -326,13 +322,9 @@ export default function PostEditorWorkspace({
             <label className="admin-form-label">标签</label>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', minHeight: 36 }}>
               {selectedTags.map((tag) => (
-                <span key={tag.id} style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 4,
-                  padding: '4px 10px', borderRadius: 6, fontSize: 13, fontWeight: 500,
-                  background: '#5D87FF1a', color: '#5D87FF',
-                }}>
+                <span key={tag.id} className="admin-chip">
                   {tag.name}
-                  <button type="button" onClick={() => toggleTag(tag.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#5D87FF', padding: 0, fontSize: 14, lineHeight: 1 }}>×</button>
+                  <button type="button" onClick={() => toggleTag(tag.id)} aria-label={`移除标签 ${tag.name}`}>×</button>
                 </span>
               ))}
 
@@ -344,12 +336,7 @@ export default function PostEditorWorkspace({
                   <button type="button" onClick={() => setShowTagInput(false)} className="admin-btn admin-btn-default admin-btn-sm" style={{ height: 28, fontSize: 12 }}>取消</button>
                 </div>
               ) : (
-                <button type="button" onClick={() => setShowTagInput(true)} style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 4,
-                  padding: '4px 10px', borderRadius: 6, fontSize: 13,
-                  border: '1px dashed #d0d5dd', background: 'transparent',
-                  color: 'var(--admin-text-secondary)', cursor: 'pointer',
-                }}>
+                <button type="button" onClick={() => setShowTagInput(true)} className="admin-chip admin-chip-dashed">
                   + 添加标签
                 </button>
               )}
@@ -358,18 +345,11 @@ export default function PostEditorWorkspace({
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginTop: 4, width: '100%' }}>
                   <span style={{ fontSize: 12, color: 'var(--admin-text-secondary)' }}>AI 建议新建：</span>
                   {suggestedTags.map((name) => (
-                    <button key={name} type="button" onClick={() => handleCreateSuggestedTag(name)} style={{
-                      padding: '2px 8px', borderRadius: 4, fontSize: 12,
-                      border: '1px dashed #5D87FF', background: '#5D87FF0d',
-                      color: '#5D87FF', cursor: 'pointer',
-                    }}>
+                    <button key={name} type="button" onClick={() => handleCreateSuggestedTag(name)} className="admin-chip admin-chip-suggest">
                       + {name}
                     </button>
                   ))}
-                  <button type="button" onClick={() => setSuggestedTags([])} style={{
-                    background: 'none', border: 'none', padding: '2px 4px', fontSize: 12,
-                    color: 'var(--admin-text-secondary)', cursor: 'pointer',
-                  }}>
+                  <button type="button" onClick={() => setSuggestedTags([])} className="admin-btn-text" style={{ height: 24, fontSize: 12 }}>
                     忽略
                   </button>
                 </div>
@@ -378,11 +358,7 @@ export default function PostEditorWorkspace({
               {!showTagInput && availableTags.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4, width: '100%' }}>
                   {availableTags.map((tag) => (
-                    <button key={tag.id} type="button" onClick={() => toggleTag(tag.id)} style={{
-                      padding: '2px 8px', borderRadius: 4, fontSize: 12,
-                      border: '1px solid #e2e8ee', background: '#fff',
-                      color: 'var(--admin-text-secondary)', cursor: 'pointer',
-                    }}>
+                    <button key={tag.id} type="button" onClick={() => toggleTag(tag.id)} className="admin-chip admin-chip-outline">
                       + {tag.name}
                     </button>
                   ))}
@@ -434,7 +410,8 @@ export default function PostEditorWorkspace({
               style={{ height: 26, fontSize: 12, marginBottom: 8 }}
               title="根据正文生成摘要（同时用作搜索引擎描述）和标签"
             >
-              {aiLoading ? 'AI 生成中...' : '✨ AI 生成摘要和标签'}
+              {aiLoading ? <LoaderCircle className="admin-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
+              {aiLoading ? 'AI 生成中…' : 'AI 生成摘要和标签'}
             </button>
           </div>
           <textarea
@@ -480,7 +457,7 @@ export default function PostEditorWorkspace({
             <div className="admin-form-group" style={{ marginBottom: 10 }}>
               <label className="admin-form-label" style={{ fontSize: 12 }}>状态</label>
               <div style={{ display: 'flex', gap: 6 }}>
-                <button type="button" onClick={() => updateForm({ status: 'draft' })} className="admin-btn admin-btn-sm admin-btn-default" style={{ flex: 1, borderColor: form.status === 'draft' ? '#ffae1f' : undefined, color: form.status === 'draft' ? '#d48806' : undefined }}>
+                <button type="button" onClick={() => updateForm({ status: 'draft' })} className={`admin-btn admin-btn-sm ${form.status === 'draft' ? 'admin-btn-warning' : 'admin-btn-default'}`} style={{ flex: 1 }}>
                   草稿
                 </button>
                 <button type="button" onClick={() => updateForm({ status: 'published' })} className={`admin-btn admin-btn-sm ${form.status === 'published' ? 'admin-btn-success' : 'admin-btn-default'}`} style={{ flex: 1 }}>
@@ -491,7 +468,7 @@ export default function PostEditorWorkspace({
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span style={{ fontSize: 13, color: 'var(--admin-text-secondary)' }}>置顶文章</span>
-              <input type="checkbox" checked={form.is_pinned === 1} onChange={() => updateForm({ is_pinned: form.is_pinned ? 0 : 1 })} style={{ width: 16, height: 16, accentColor: '#5D87FF' }} />
+              <input type="checkbox" checked={form.is_pinned === 1} onChange={() => updateForm({ is_pinned: form.is_pinned ? 0 : 1 })} style={{ width: 16, height: 16 }} />
             </div>
           </div>
 
@@ -499,10 +476,10 @@ export default function PostEditorWorkspace({
             <h4 style={{ fontSize: 14, fontWeight: 600, color: 'var(--admin-text-primary)', marginBottom: 10 }}>AI 写作助手</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <button type="button" onClick={() => setDraftOpen(true)} className="admin-btn admin-btn-default admin-btn-sm" style={{ justifyContent: 'flex-start' }}>
-                📝 从素材起草
+                <PenLine aria-hidden="true" />从素材起草
               </button>
               <button type="button" onClick={() => setProofreadOpen(true)} className="admin-btn admin-btn-default admin-btn-sm" style={{ justifyContent: 'flex-start' }}>
-                🔍 AI 校对全文
+                <FileSearch aria-hidden="true" />AI 校对全文
               </button>
             </div>
             <p style={{ margin: '8px 0 0', fontSize: 12, lineHeight: 1.6, color: 'var(--admin-text-muted)' }}>
@@ -534,7 +511,7 @@ export default function PostEditorWorkspace({
                 ['拖拽/粘贴', '上传图片'],
               ].map(([key, desc]) => (
                 <div key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <code style={{ padding: '2px 6px', borderRadius: 4, background: '#f2f4f5', fontSize: 11, fontFamily: 'monospace' }}>{key}</code>
+                  <kbd className="admin-kbd">{key}</kbd>
                   <span>{desc}</span>
                 </div>
               ))}

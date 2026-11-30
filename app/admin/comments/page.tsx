@@ -1,9 +1,11 @@
 "use client";
 
+import { Inbox } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import ToastMessage from '../components/ToastMessage';
 
 type AdminComment = {
   id: string;
@@ -79,11 +81,11 @@ export default function AdminCommentsPage() {
 
   return (
     <div>
-      {toast && <div className={`fixed top-20 right-6 z-50 rounded-xl px-5 py-3 text-sm font-bold text-white shadow-lg ${toast.type === 'success' ? 'bg-green-500' : 'bg-red-500'}`}>{toast.message}</div>}
+      <ToastMessage toast={toast} />
       <div className="admin-page-header"><h1>评论管理</h1><p>搜索文章评论，并管理公开显示状态</p></div>
       <div className="admin-card" style={{ marginBottom: 20 }}>
-        <form onSubmit={search} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <input className="admin-input" style={{ flex: '1 1 260px' }} value={queryInput} onChange={(event) => setQueryInput(event.target.value)} placeholder="搜索评论、用户或文章" aria-label="搜索评论" />
+        <form onSubmit={search} className="admin-toolbar">
+          <input className="admin-input" value={queryInput} onChange={(event) => setQueryInput(event.target.value)} placeholder="搜索评论、用户或文章" aria-label="搜索评论" />
           <select className="admin-input" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} aria-label="评论状态">
             <option value="all">全部状态</option><option value="visible">显示中</option><option value="hidden">已隐藏</option><option value="spam">垃圾</option><option value="deleted">已删除</option>
           </select>
@@ -97,7 +99,7 @@ export default function AdminCommentsPage() {
             <table className="admin-table">
               <thead><tr><th>评论者</th><th>文章</th><th>内容</th><th>状态</th><th>时间</th><th style={{ textAlign: 'right' }}>操作</th></tr></thead>
               <tbody>
-                {comments.length === 0 ? <tr><td colSpan={6}><div className="admin-empty"><div className="icon">🗨️</div><p>没有符合条件的评论</p></div></td></tr> : comments.map((comment) => (
+                {comments.length === 0 ? <tr><td colSpan={6}><div className="admin-empty"><Inbox className="icon" aria-hidden="true" /><p>没有符合条件的评论</p></div></td></tr> : comments.map((comment) => (
                   <tr key={comment.id}>
                     <td><strong>{comment.author_name}</strong>{Boolean(comment.is_author) && <span className="admin-badge badge-default" style={{ marginLeft: 6 }}>作者</span>}<div style={{ fontSize: 11, opacity: 0.55 }}>{comment.parent_id ? '回复' : '主评论'}</div></td>
                     <td style={{ maxWidth: 180 }}>{comment.post_slug ? <Link href={`/posts/${comment.post_slug}`} target="_blank" className="admin-btn-text">{comment.post_title || '查看文章'}</Link> : '文章已删除'}</td>

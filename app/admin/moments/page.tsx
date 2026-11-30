@@ -1,4 +1,5 @@
 "use client";
+import { Inbox } from 'lucide-react';
 import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -6,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import ToastMessage from '../components/ToastMessage';
 
 interface Moment {
   id: number;
@@ -72,13 +74,7 @@ export default function AdminMomentsPage() {
 
   return (
     <div>
-      {toast && (
-        <div className={`fixed top-20 right-6 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-bold animate-fade-in ${
-          toast.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-        }`}>
-          {toast.message}
-        </div>
-      )}
+      <ToastMessage toast={toast} />
 
       <div className="admin-page-header">
         <div className="flex items-center justify-between">
@@ -94,7 +90,7 @@ export default function AdminMomentsPage() {
 
       {displayMoments.length === 0 ? (
         <div className="admin-empty">
-          <div className="icon">📦</div>
+          <Inbox className="icon" aria-hidden="true" />
           <p>暂无数据</p>
         </div>
       ) : (
@@ -116,17 +112,17 @@ export default function AdminMomentsPage() {
                 </p>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
                   {moment.mood && (
-                    <span className="admin-badge" style={{ background: '#fdf2f8', color: '#db2777', border: '1px solid #fbcfe8' }}>
-                      {moment.mood}
+                    <span className="admin-badge badge-default">
+                      心情 · {moment.mood}
                     </span>
                   )}
                   {moment.weather && (
-                    <span className="admin-badge" style={{ background: '#eff6ff', color: '#2563eb', border: '1px solid #bfdbfe' }}>
-                      {moment.weather}
+                    <span className="admin-badge badge-default">
+                      天气 · {moment.weather}
                     </span>
                   )}
                   {moment.location && (
-                    <span className="admin-badge" style={{ background: '#f0fdf4', color: '#16a34a', border: '1px solid #bbf7d0' }}>
+                    <span className="admin-badge badge-default">
                       {moment.location}
                     </span>
                   )}

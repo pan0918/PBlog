@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAdminToast } from '../../components/useAdminToast';
+import ToastMessage from '../../components/ToastMessage';
 
 export default function NewProjectPage() {
   const router = useRouter();
@@ -65,13 +66,7 @@ export default function NewProjectPage() {
 
   return (
     <div>
-      {toast && (
-        <div className={`fixed top-20 right-6 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-bold animate-fade-in ${
-          toast.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-        }`}>
-          {toast.message}
-        </div>
-      )}
+      <ToastMessage toast={toast} />
 
       <div className="admin-page-header">
         <h1>新建项目</h1>
@@ -120,7 +115,7 @@ export default function NewProjectPage() {
             <div className="admin-form-group">
               <label className="admin-form-label">状态</label>
               <div style={{ display: 'flex', gap: '8px' }}>
-                <button type="button" onClick={() => setForm({ ...form, status: 'draft' })} className={`admin-btn ${form.status === 'draft' ? 'admin-btn-primary' : 'admin-btn-default'}`} style={{ flex: 1 }}>草稿</button>
+                <button type="button" onClick={() => setForm({ ...form, status: 'draft' })} className={`admin-btn ${form.status === 'draft' ? 'admin-btn-warning' : 'admin-btn-default'}`} style={{ flex: 1 }}>草稿</button>
                 <button type="button" onClick={() => setForm({ ...form, status: 'published' })} className={`admin-btn ${form.status === 'published' ? 'admin-btn-success' : 'admin-btn-default'}`} style={{ flex: 1 }}>发布</button>
               </div>
             </div>

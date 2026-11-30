@@ -133,7 +133,7 @@ export default function AiDraftDrawer({ open, onClose, currentTitle, hasContent,
       </div>
 
       {message && (
-        <p style={{ margin: '0 0 12px', fontSize: 13, color: status === 'error' ? 'var(--admin-danger)' : '#d48806' }}>{message}</p>
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: status === 'error' ? 'var(--admin-danger)' : 'var(--admin-warning)' }}>{message}</p>
       )}
 
       {(output || status === 'running') && (

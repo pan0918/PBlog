@@ -1,9 +1,11 @@
 "use client";
+import { Inbox } from 'lucide-react';
 import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import ToastMessage from '../components/ToastMessage';
 
 interface Song {
   id: string;
@@ -120,13 +122,7 @@ export default function AdminSongsPage() {
 
   return (
     <div>
-      {toast && (
-        <div className={`fixed top-20 right-6 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-bold animate-fade-in ${
-          toast.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-        }`}>
-          {toast.message}
-        </div>
-      )}
+      <ToastMessage toast={toast} />
 
       <div className="admin-page-header">
         <div className="flex items-center justify-between">
@@ -196,10 +192,11 @@ export default function AdminSongsPage() {
 
       {displaySongs.length === 0 ? (
         <div className="admin-empty">
-          <div className="icon">🎵</div>
+          <Inbox className="icon" aria-hidden="true" />
           <p>暂无歌曲</p>
         </div>
       ) : (
+        <div className="admin-table-wrapper">
         <table className="admin-table">
           <thead>
             <tr>
@@ -227,6 +224,7 @@ export default function AdminSongsPage() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
       <div style={{ padding: '16px 0' }}>
         <Pagination page={page} total={songs.length} pageSize={PAGE_SIZE} onChange={setPage} />

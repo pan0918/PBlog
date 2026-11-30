@@ -1,9 +1,11 @@
 "use client";
 
+import { Inbox } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { DEFAULT_PUBLIC_AVATAR_URL } from '../../../lib/public-auth/presentation';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
+import ToastMessage from '../components/ToastMessage';
 
 type AdminPublicUser = {
   id: string;
@@ -102,11 +104,11 @@ export default function AdminUsersPage() {
 
   return (
     <div>
-      {toast && <div className={`fixed top-20 right-6 z-50 rounded-xl px-5 py-3 text-sm font-bold text-white shadow-lg ${toast.type === 'success' ? 'bg-green-500' : 'bg-red-500'}`}>{toast.message}</div>}
+      <ToastMessage toast={toast} />
       <div className="admin-page-header"><h1>用户管理</h1><p>邮箱只用于人工找回核对，不会在公开页面显示</p></div>
       <div className="admin-card" style={{ marginBottom: 20 }}>
-        <form onSubmit={search} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <input className="admin-input" style={{ flex: '1 1 260px' }} value={queryInput} onChange={(event) => setQueryInput(event.target.value)} placeholder="搜索用户名或注册邮箱" aria-label="搜索用户" />
+        <form onSubmit={search} className="admin-toolbar">
+          <input className="admin-input" value={queryInput} onChange={(event) => setQueryInput(event.target.value)} placeholder="搜索用户名或注册邮箱" aria-label="搜索用户" />
           <select className="admin-input" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} aria-label="用户状态">
             <option value="all">全部状态</option><option value="active">正常</option><option value="muted">禁言</option><option value="banned">封禁</option>
           </select>
@@ -120,9 +122,9 @@ export default function AdminUsersPage() {
             <table className="admin-table">
               <thead><tr><th>用户</th><th>注册邮箱</th><th>状态</th><th>注册/登录</th><th style={{ textAlign: 'right' }}>操作</th></tr></thead>
               <tbody>
-                {users.length === 0 ? <tr><td colSpan={5}><div className="admin-empty"><div className="icon">👥</div><p>没有符合条件的用户</p></div></td></tr> : users.map((user) => (
+                {users.length === 0 ? <tr><td colSpan={5}><div className="admin-empty"><Inbox className="icon" aria-hidden="true" /><p>没有符合条件的用户</p></div></td></tr> : users.map((user) => (
                   <tr key={user.id}>
-                    <td><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><img src={user.avatar_url || DEFAULT_PUBLIC_AVATAR_URL} alt="" style={{ width: 36, height: 36, borderRadius: 10, objectFit: 'cover' }} /><div><strong>{user.username}</strong>{Boolean(user.must_change_password) && <div style={{ color: '#d97706', fontSize: 11 }}>等待修改临时密码</div>}</div></div></td>
+                    <td><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><img src={user.avatar_url || DEFAULT_PUBLIC_AVATAR_URL} alt="" style={{ width: 36, height: 36, borderRadius: 10, objectFit: 'cover' }} /><div><strong>{user.username}</strong>{Boolean(user.must_change_password) && <div style={{ color: 'var(--admin-warning)', fontSize: 11 }}>等待修改临时密码</div>}</div></div></td>
                     <td>{user.email}</td>
                     <td><span className={`admin-badge ${STATUS_BADGE[user.status]}`}>{STATUS_TEXT[user.status]}</span>{user.status === 'muted' && <div style={{ marginTop: 4, fontSize: 11, opacity: 0.6 }}>{user.muted_until ? `至 ${new Date(user.muted_until).toLocaleString('zh-CN')}` : '永久禁言'}</div>}</td>
                     <td style={{ fontSize: 12, lineHeight: 1.7, opacity: 0.7 }}><div>注册 {new Date(user.created_at).toLocaleDateString('zh-CN')}</div><div>{user.last_login_at ? `登录 ${new Date(user.last_login_at).toLocaleString('zh-CN')}` : '尚未登录'}</div></td>

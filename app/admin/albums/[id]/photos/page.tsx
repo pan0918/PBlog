@@ -1,4 +1,5 @@
 "use client";
+import { Inbox, Sparkles } from 'lucide-react';
 import '../../../admin.css';
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
@@ -6,6 +7,7 @@ import Image from 'next/image';
 import { useParams } from 'next/navigation';
 import { toBrowserSafeUrl } from '../../../../../lib/utils';
 import { useAdminToast } from '../../../components/useAdminToast';
+import ToastMessage from '../../../components/ToastMessage';
 
 interface Album {
   id: string;
@@ -106,7 +108,7 @@ const PhotoCard = memo(function PhotoCard({
         containIntrinsicSize: '360px',
       }}
     >
-      <div style={{ aspectRatio: '4/3', background: '#f0f0f0', overflow: 'hidden', position: 'relative' }}>
+      <div style={{ aspectRatio: '4/3', background: 'var(--admin-bg-muted)', overflow: 'hidden', position: 'relative' }}>
         <Image
           src={toBrowserSafeUrl(photo.thumbnail_url || photo.image_url)}
           alt={photo.title || ''}
@@ -162,7 +164,8 @@ const PhotoCard = memo(function PhotoCard({
             className="admin-btn-text"
             style={{ fontSize: 12, padding: '0 0 8px' }}
           >
-            {isCaptioning ? 'AI 配文中…' : '✨ AI 重新配文'}
+            {!isCaptioning && <Sparkles aria-hidden="true" style={{ width: 12, height: 12 }} />}
+            {isCaptioning ? 'AI 配文中…' : 'AI 重新配文'}
           </button>
           <div style={{ display: 'flex', gap: 6 }}>
             <button onClick={onCancelEdit} className="admin-btn admin-btn-default admin-btn-sm" style={{ flex: 1 }}>
@@ -391,13 +394,7 @@ export default function AlbumPhotosPage() {
 
   return (
     <div>
-      {toast && (
-        <div className={`fixed top-20 right-6 z-50 px-5 py-3 rounded-xl shadow-lg text-sm font-bold animate-fade-in ${
-          toast.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-        }`}>
-          {toast.message}
-        </div>
-      )}
+      <ToastMessage toast={toast} />
 
       <div className="admin-page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
@@ -411,7 +408,7 @@ export default function AlbumPhotosPage() {
             </button>
           ) : (
             <button onClick={handleBatchCaption} disabled={photos.length === 0} className="admin-btn admin-btn-default" title="只给还没有标题和描述的照片配文">
-              ✨ AI 批量配文
+              <Sparkles aria-hidden="true" />AI 批量配文
             </button>
           )}
           <button onClick={() => setShowAdd(current => !current)} className="admin-btn admin-btn-primary">
@@ -452,7 +449,7 @@ export default function AlbumPhotosPage() {
 
       {photos.length === 0 ? (
         <div className="admin-card">
-          <div className="admin-empty"><div className="icon">📦</div><p>暂无照片，点击上方按钮添加</p></div>
+          <div className="admin-empty"><Inbox className="icon" aria-hidden="true" /><p>暂无照片，点击上方按钮添加</p></div>
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 16 }}>
