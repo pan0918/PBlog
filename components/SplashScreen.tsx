@@ -23,8 +23,6 @@ export default function SplashScreen() {
     return () => clearTimeout(timer);
   }, []);
 
-  if (!show) return null;
-
   return (
     <AnimatePresence>
       {show && (

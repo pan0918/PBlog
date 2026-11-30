@@ -46,6 +46,7 @@ export default function CommentList({ data, onNeedAuth }: { data: CommentData; o
           {data.loadingMore ? '加载中' : '加载更多评论'}
         </button>
       )}
+      {data.nextCursor && data.loadMoreError && <p className="mt-2 text-center text-xs text-red-600 dark:text-red-400" role="alert">{data.loadMoreError}</p>}
     </div>
   );
 }

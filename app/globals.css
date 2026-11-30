@@ -45,12 +45,6 @@
     letter-spacing: 0;
   }
 
-  .dark .prose {
-    --tw-prose-body: #d6d3d1;
-    --tw-prose-headings: #fafaf9;
-    --tw-prose-links: #d97706;
-  }
-
   [class*="backdrop-blur-"] {
     -webkit-backdrop-filter: blur(12px);
   }
@@ -362,10 +356,7 @@ input[type=range]::-webkit-slider-thumb {
 /* ---- Effect quality: pause CSS animations and transitions when inactive ---- */
 html.effects-paused *,
 html.effects-paused *::before,
-html.effects-paused *::after,
-html.page-hidden *,
-html.page-hidden *::before,
-html.page-hidden *::after {
+html.effects-paused *::after {
   animation-play-state: paused !important;
   transition: none !important;
 }

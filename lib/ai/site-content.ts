@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { sortOrderBy } from '../db/sort-order';
 import { toPlainDescription } from '../seo';
 import { postSlugFromPath } from './site-paths';
 
@@ -89,7 +90,7 @@ export async function searchSite(query: string, client: DbLike = db): Promise<Si
     client.execute({
       sql: `SELECT title, description, content, started_at FROM projects
             WHERE status = 'published' AND deleted_at IS NULL AND (${projects.clause})
-            ORDER BY sort_order ASC LIMIT ${MAX_ROWS_PER_KIND}`,
+            ORDER BY ${sortOrderBy('projects')} LIMIT ${MAX_ROWS_PER_KIND}`,
       args: projects.args,
     }),
     client.execute({
@@ -197,7 +198,7 @@ export interface SongSummary {
 
 export async function listSongs(client: DbLike = db): Promise<SongSummary[]> {
   const result = await client.execute(
-    `SELECT id, title, artist FROM songs WHERE deleted_at IS NULL ORDER BY sort_order ASC, created_at DESC`,
+    `SELECT id, title, artist FROM songs WHERE deleted_at IS NULL ORDER BY ${sortOrderBy('songs')}`,
   );
   return (result.rows as Record<string, unknown>[]).map((row) => ({
     id: String(row.id),

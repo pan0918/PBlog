@@ -1,8 +1,6 @@
 "use client";
-import '../../admin.css';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAdminToast } from '../../components/useAdminToast';
 import ToastMessage from '../../components/ToastMessage';
@@ -28,6 +26,7 @@ export default function NewMomentPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     try {
       const res = await fetch('/api/admin/moments', {
@@ -38,15 +37,15 @@ export default function NewMomentPage() {
       const data = await res.json();
       if (data.ok) {
         showToast('success', '说说创建成功');
+        // Stay disabled until the redirect, so a second click can't create a copy.
         redirectTimerRef.current = setTimeout(() => router.push('/admin/moments'), 1000);
-      } else {
-        showToast('error', data.message || '创建失败');
+        return;
       }
+      showToast('error', data.message || '创建失败');
     } catch {
       showToast('error', '创建失败');
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   };
 
   return (
@@ -74,7 +73,7 @@ export default function NewMomentPage() {
               />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+            <div className="admin-stack-mobile" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
               <div className="admin-form-group">
                 <label className="admin-form-label">心情</label>
                 <input

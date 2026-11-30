@@ -39,8 +39,8 @@ test("creates bounded WebP thumbnail and preview without fetching twice", async 
         headers: { "content-type": "image/svg+xml" },
       });
     },
-    upload: async (file, filename) => {
-      uploads.push({ filename, buffer: Buffer.from(await file.arrayBuffer()) });
+    upload: async (file, filename, timeoutMs) => {
+      uploads.push({ filename, timeoutMs, buffer: Buffer.from(await file.arrayBuffer()) });
       return `https://images.example/${filename}`;
     },
     createId: () => "photo-id",
@@ -50,13 +50,17 @@ test("creates bounded WebP thumbnail and preview without fetching twice", async 
   assert.equal(result.width, 2400);
   assert.equal(result.height, 1200);
   assert.equal(uploads.length, 2);
-  assert.deepEqual(uploads.map(({ filename }) => filename), [
-    "photo-id-thumb.webp",
+  // Both sizes are made side by side, so they can finish in either order.
+  const byName = Object.fromEntries(uploads.map((upload) => [upload.filename, upload]));
+  assert.deepEqual(Object.keys(byName).sort(), [
     "photo-id-preview.webp",
+    "photo-id-thumb.webp",
   ]);
+  // Each upload is bounded so the 60 s photo route can still answer.
+  assert.ok(uploads.every(({ timeoutMs }) => timeoutMs > 0 && timeoutMs <= 20_000));
 
   const [thumbnail, preview] = await Promise.all(
-    uploads.map(({ buffer }) => sharp(buffer).metadata()),
+    [byName["photo-id-thumb.webp"], byName["photo-id-preview.webp"]].map(({ buffer }) => sharp(buffer).metadata()),
   );
   assert.equal(thumbnail.format, "webp");
   assert.equal(thumbnail.width, 640);
@@ -86,17 +90,32 @@ test("does not enlarge a source smaller than either derivative target", async ()
   ]);
 });
 
-test("does not upload a preview when the thumbnail upload fails", async () => {
-  let uploadCount = 0;
+test("a failed thumbnail or preview upload fails the whole photo", async () => {
+  for (const failing of ["thumb", "preview"]) {
+    await assert.rejects(
+      generatePhotoDerivatives("https://example.com/photo.svg", {
+        fetchImpl: async () => new Response(svg(800, 600), { status: 200 }),
+        upload: async (_file, filename) => {
+          if (filename.endsWith(`-${failing}.webp`)) throw new Error("图床不可用");
+          return `https://images.example/${filename}`;
+        },
+      }),
+      /图床不可用/,
+    );
+  }
+});
+
+test("a slow original download reports a timeout in Chinese", async () => {
+  let signal;
   await assert.rejects(
-    generatePhotoDerivatives("https://example.com/photo.svg", {
-      fetchImpl: async () => new Response(svg(800, 600), { status: 200 }),
-      upload: async () => {
-        uploadCount += 1;
-        throw new Error("图床不可用");
+    generatePhotoDerivatives("https://example.com/slow.jpg", {
+      fetchImpl: async (_url, init) => {
+        signal = init.signal;
+        throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
       },
+      upload: async () => assert.fail("nothing to upload"),
     }),
-    /图床不可用/,
+    /原图下载失败（超时）/,
   );
-  assert.equal(uploadCount, 1);
+  assert.ok(signal instanceof AbortSignal);
 });

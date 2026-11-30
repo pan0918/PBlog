@@ -3,7 +3,7 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 
-interface Post { slug: string; title?: string; description?: string; tags?: string[]; date?: string; }
+interface Post { slug: string; title?: string; description?: string; tags?: string[]; date?: string; formattedDate?: string; }
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -84,7 +84,7 @@ export default function SearchBar({ posts = [] }: { posts?: Post[] }) {
                       <h4 className="text-lg font-bold text-stone-800 dark:text-stone-200 transition-colors line-clamp-1">
                         <Highlight text={post.title} query={searchQuery} />
                       </h4>
-                      {post.date && <span className="text-[10px] font-mono text-stone-400 bg-stone-100 dark:bg-stone-800/80 px-2 py-1 rounded-md shrink-0 mt-1">{post.date.split(' ')[0]}</span>}
+                      {post.formattedDate && <span className="text-[10px] font-mono text-stone-400 bg-stone-100 dark:bg-stone-800/80 px-2 py-1 rounded-md shrink-0 mt-1">{post.formattedDate}</span>}
                     </div>
                     {post.description && <p className="text-sm text-stone-500 dark:text-stone-400 line-clamp-2 leading-relaxed"><Highlight text={post.description} query={searchQuery} /></p>}
                   </Link>

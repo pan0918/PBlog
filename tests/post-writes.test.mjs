@@ -18,7 +18,7 @@ for (const [id, name] of [["t1", "强化学习"], ["t2", "笔记"], ["t3", "随�
 }
 await setup.execute({ sql: "INSERT INTO categories (id, name, slug, created_at, updated_at) VALUES ('c1', '学习', 'study', ?, ?)", args: [now, now] });
 
-const { createPostWithTags, updatePostWithTags, getAdminPosts, getPostById } = await import("../lib/db/posts.ts");
+const { createPostWithTags, updatePostWithTags, getAdminPosts, getPostById, incrementViewCount } = await import("../lib/db/posts.ts");
 
 test.after(async () => {
   setup.close();
@@ -99,4 +99,18 @@ test("the admin list carries tags but not the article text", async () => {
   const dpo = posts.find((post) => post.slug === "dpo");
   assert.deepEqual(tagIds(dpo), ["t1", "t2"]);
   assert.equal(posts.some((post) => post.slug === "doomed"), false);
+});
+
+test("a view is counted in one statement, for published posts only", async () => {
+  await createPostWithTags({ title: "嵌套", slug: "notes-rl", content: "x", status: "published" }, []);
+  await createPostWithTags({ title: "草稿", slug: "draft-only", content: "x", status: "draft" }, []);
+
+  assert.equal(await incrementViewCount("notes-rl"), 1);
+  assert.equal(await incrementViewCount("notes-rl"), 2);
+  // An old link with "/" finds the post saved with "-".
+  assert.equal(await incrementViewCount("notes/rl"), 3);
+  assert.equal(await incrementViewCount("draft-only"), null);
+  assert.equal(await incrementViewCount("no-such-post"), null);
+  const draft = await setup.execute("SELECT view_count FROM posts WHERE slug = 'draft-only'");
+  assert.equal(Number(draft.rows[0].view_count), 0);
 });

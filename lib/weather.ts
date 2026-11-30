@@ -48,7 +48,7 @@ export interface WeatherViewModel extends WeatherCondition {
   hourly: WeatherHour[];
 }
 
-interface OpenMeteoResponse {
+export interface OpenMeteoResponse {
   current: {
     time: string;
     temperature_2m: number;
@@ -161,7 +161,8 @@ export function getWeatherCondition(code: number): WeatherCondition {
   if (code >= 51 && code <= 57) return { label: "毛毛雨", icon: "drizzle" };
   if (code === 61 || code === 80) return { label: "小雨", icon: "rain" };
   if (code === 63 || code === 81) return { label: "中雨", icon: "rain" };
-  if (code === 65 || code === 82 || code === 66 || code === 67) return { label: "大雨", icon: "rain" };
+  if (code === 65 || code === 82) return { label: "大雨", icon: "rain" };
+  if (code === 66 || code === 67) return { label: "冻雨", icon: "rain" };
   if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { label: "降雪", icon: "snow" };
   if (code >= 95) return { label: "雷暴", icon: "storm" };
   return { label: "多云", icon: "cloud" };

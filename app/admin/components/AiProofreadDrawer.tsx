@@ -2,7 +2,7 @@
 import { Inbox } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AdminDrawer from './AdminDrawer';
-import { applySuggestion, type ProofreadResult, type ProofreadSuggestion } from '../../../lib/ai/proofread';
+import { applySuggestion, type ProofreadResult, type ProofreadSuggestion } from '../../../lib/ai/proofread-apply';
 
 interface AiProofreadDrawerProps {
   open: boolean;

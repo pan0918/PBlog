@@ -7,6 +7,11 @@ export const MAX_MATERIAL_LENGTH = 20_000;
 export const MAX_INSTRUCTION_LENGTH = 300;
 /** Roughly 4,000 Chinese characters; keeps a draft well inside one function run. */
 export const DRAFT_MAX_TOKENS = 3_000;
+/**
+ * Ends the plain-text draft stream when generation failed part-way, so the
+ * editor can tell a cut-off draft from a finished one. Model text never has NUL.
+ */
+export const DRAFT_FAILED_MARKER = '\u0000';
 
 const DRAFT_PROMPT = `你在帮一位博主把自己的素材整理成一篇博客文章初稿。博客主要写 LLM、Agent、强化学习、工程开发、论文阅读笔记，也有生活随笔。
 

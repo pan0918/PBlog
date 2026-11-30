@@ -1,6 +1,5 @@
 "use client";
 import { Inbox } from 'lucide-react';
-import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';

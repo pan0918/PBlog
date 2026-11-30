@@ -43,6 +43,7 @@ export function useCommentData(postId: string) {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const pendingLikes = useRef(new Set<string>());
   const pendingEdits = useRef(new Set<string>());
   const pendingReplies = useRef(new Set<string>());
@@ -63,6 +64,7 @@ export function useCommentData(postId: string) {
     const startingSessionRevision = sessionRevision.current;
     setLoading(true);
     setError(null);
+    setLoadMoreError(null);
     try {
       const [sessionData, page] = await Promise.all([
         fetch('/api/auth/session', { signal, cache: 'no-store' }).then((response) => readJson<CommentSession | null>(response)),
@@ -128,12 +130,16 @@ export function useCommentData(postId: string) {
   const loadMore = useCallback(async () => {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true);
+    setLoadMoreError(null);
     try {
       const page = await fetch(`/api/posts/${encodeURIComponent(postId)}/comments?cursor=${encodeURIComponent(nextCursor)}`, { cache: 'no-store' })
         .then((response) => readJson<CommentPage>(response));
       setComments((current) => mergeCommentsByOrder(current, page.comments));
       setTotal(page.total);
       setNextCursor(page.nextCursor);
+    } catch (requestError) {
+      // Keep the comments already shown; the button stays for another try.
+      setLoadMoreError(requestError instanceof Error ? requestError.message : '评论加载失败');
     } finally {
       setLoadingMore(false);
     }
@@ -211,7 +217,7 @@ export function useCommentData(postId: string) {
   }, [comments]);
 
   return {
-    session, comments, total, nextCursor, loading, loadingMore, error,
+    session, comments, total, nextCursor, loading, loadingMore, error, loadMoreError,
     refresh, refreshSession, submitComment, loadMore, loadReplies, toggleLike, editComment,
     setSession,
   };

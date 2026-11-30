@@ -29,7 +29,6 @@ test("new photo generation completes before the database insert", async () => {
       album_id: "album-1",
       image_url: "https://images.example/original.jpg",
       title: "海边",
-      sort_order: 3,
     },
     {
       generate: async (url) => {
@@ -47,7 +46,6 @@ test("new photo generation completes before the database insert", async () => {
           album_id: "album-1",
           image_url: "https://images.example/original.jpg",
           title: "海边",
-          sort_order: 3,
           thumbnail_url: "https://images.example/thumb.webp",
           preview_url: "https://images.example/preview.webp",
           width: 4000,

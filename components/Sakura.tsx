@@ -36,7 +36,7 @@ export default function Sakura() {
 
   return (
     <div
-      className="effect-layer absolute inset-0 h-full w-full overflow-hidden pointer-events-none"
+      className="effect-layer fixed inset-0 h-full w-full overflow-hidden pointer-events-none"
       style={{ contain: "strict" }}
       aria-hidden="true"
     >

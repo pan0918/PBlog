@@ -10,7 +10,11 @@ test("Vditor editor exposes a complete writing configuration", async () => {
   assert.match(source, /onSaveShortcut\??:/);
   assert.match(source, /clearCache:\s*\(\)\s*=>\s*void/);
   assert.match(source, /isUploading:\s*\(\)\s*=>\s*boolean/);
-  assert.match(source, /insertMarkdown:\s*\(markdown:\s*string\)\s*=>\s*void/);
+  assert.match(source, /setContent:\s*\(markdown:\s*string\)\s*=>\s*void/);
+  // A stored copy only wins over the server text if the author really edited it.
+  assert.match(source, /const editedKey = \(cacheId: string\) => `\$\{cacheId\}:edited`/);
+  assert.match(source, /if \(local && cached !== null && \(!edited \|\| cached === value\)\)/);
+  assert.match(source, /if \(restoredDraft\) onDraftRestoredRef\.current\?\.\(editor\.getValue\(\)\)/);
 
   for (const toolbar of [
     "link",
@@ -50,6 +54,10 @@ test("post editor workspace centralizes smooth writing behavior", async () => {
   assert.match(source, /\/api\/admin\/uploads/);
   assert.match(source, /cacheId=/);
   assert.match(source, /beforeunload/);
+  // In-app links don't unload the page, so they are checked separately.
+  assert.match(source, /window\.addEventListener\('click', onClick, true\)/);
+  assert.match(source, /onDraftRestored=\{handleDraftRestored\}/);
+  assert.match(source, /用回已保存的版本/);
   assert.match(source, /isUploading\(\)/);
   assert.match(source, /图片还在上传/);
   assert.match(source, /clearCache\(\)/);

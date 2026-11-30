@@ -22,18 +22,26 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   if (!body) return error('请求格式无效');
   const parsed = updateCategorySchema.safeParse(body);
   if (!parsed.success) return error(parsed.error.issues.map(e => e.message).join('; '));
-  // The rename doesn't change which posts are affected, so look them up alongside it.
-  const [affectedSlugs] = await Promise.all([getPostSlugsByCategoryId(id), updateCategory(id, parsed.data)]);
-  revalidateAfterPost(affectedSlugs);
-  return success(await getCategoryById(id));
+  try {
+    // The rename doesn't change which posts are affected, so look them up alongside it.
+    const [affectedSlugs] = await Promise.all([getPostSlugsByCategoryId(id), updateCategory(id, parsed.data)]);
+    revalidateAfterPost(affectedSlugs);
+    return success(await getCategoryById(id));
+  } catch (err: unknown) {
+    return error(err instanceof Error && err.message.includes('UNIQUE') ? '名称或 slug 已存在' : '更新失败');
+  }
 }
 
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { error: authErr } = await requireAdmin();
   if (authErr) return authErr;
   const { id } = await params;
-  const affectedSlugs = await getPostSlugsByCategoryId(id);
-  await deleteCategory(id);
-  revalidateAfterPost(affectedSlugs);
-  return success();
+  try {
+    const affectedSlugs = await getPostSlugsByCategoryId(id);
+    await deleteCategory(id);
+    revalidateAfterPost(affectedSlugs);
+    return success();
+  } catch (err: unknown) {
+    return error(err instanceof Error ? err.message : '删除失败');
+  }
 }

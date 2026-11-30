@@ -1,12 +1,12 @@
 "use client";
 import { Inbox } from 'lucide-react';
-import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
 import { loadAdminJson, peekAdminData } from '../components/adminData';
+import { OrderControls, useMoveItem } from '../components/SortOrder';
 import ToastMessage from '../components/ToastMessage';
 
 interface Friend {
@@ -14,7 +14,6 @@ interface Friend {
   name: string;
   url: string;
   avatar_url?: string | null;
-  avatar?: string | null;
   description: string;
 }
 
@@ -44,6 +43,11 @@ export default function AdminFriendsPage() {
     fetchFriends(controller.signal);
     return () => controller.abort();
   }, [fetchFriends]);
+
+  const moveFriend = useMoveItem('friends', setFriends, useCallback((message: string) => {
+    showToast('error', message);
+    fetchFriends();
+  }, [fetchFriends, showToast]));
 
   const handleDelete = async (id: string, name: string) => {
     if (!confirm(`确定要删除友链「${name}」吗？`)) return;
@@ -92,6 +96,7 @@ export default function AdminFriendsPage() {
           <table className="admin-table">
             <thead>
               <tr>
+                <th>序号</th>
                 <th>名称</th>
                 <th>链接</th>
                 <th>头像</th>
@@ -102,15 +107,24 @@ export default function AdminFriendsPage() {
             <tbody>
               {displayFriends.length === 0 ? (
                 <tr>
-                  <td colSpan={5}>
+                  <td colSpan={6}>
                     <div className="admin-empty">
                       <Inbox className="icon" aria-hidden="true" />
                       <p>暂无友链</p>
                     </div>
                   </td>
                 </tr>
-              ) : displayFriends.map((friend) => (
+              ) : displayFriends.map((friend, i) => {
+                const index = (currentPage - 1) * PAGE_SIZE + i;
+                return (
                 <tr key={friend.id}>
+                  <td>
+                    <OrderControls
+                      index={index}
+                      total={friends.length}
+                      onMove={(to) => { moveFriend(friend.id, index, to); setPage(Math.floor(to / PAGE_SIZE) + 1); }}
+                    />
+                  </td>
                   <td style={{ fontWeight: 600 }}>{friend.name}</td>
                   <td>
                     <a href={friend.url} target="_blank" rel="noopener noreferrer" className="admin-btn-text" style={{ fontSize: '12px', maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>
@@ -118,8 +132,8 @@ export default function AdminFriendsPage() {
                     </a>
                   </td>
                   <td>
-                    {friend.avatar_url || friend.avatar ? (
-                      <img src={friend.avatar_url || friend.avatar || ''} alt={friend.name} style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }} />
+                    {friend.avatar_url ? (
+                      <img src={friend.avatar_url} alt={friend.name} style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }} />
                     ) : (
                       <div style={{ width: '32px', height: '32px', borderRadius: '50%', backgroundColor: 'var(--admin-bg-muted)' }} />
                     )}
@@ -132,7 +146,8 @@ export default function AdminFriendsPage() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

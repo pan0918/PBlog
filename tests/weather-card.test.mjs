@@ -103,6 +103,8 @@ test("WMO weather codes map to concise Chinese conditions and icon kinds", () =>
   assert.deepEqual(getWeatherCondition(2), { label: "局部多云", icon: "cloud-sun" });
   assert.deepEqual(getWeatherCondition(63), { label: "中雨", icon: "rain" });
   assert.deepEqual(getWeatherCondition(95), { label: "雷暴", icon: "storm" });
+  assert.deepEqual(getWeatherCondition(66), { label: "冻雨", icon: "rain" });
+  assert.deepEqual(getWeatherCondition(65), { label: "大雨", icon: "rain" });
 });
 
 test("forecast normalization starts with now and preserves the location source", () => {

@@ -44,8 +44,9 @@ test("weather and view count requests abort when components unmount", async () =
   assert.match(weather, /buildWeatherUrl/);
   assert.match(weather, /buildReverseGeocodeUrl/);
   assert.match(weather, /buildCitySearchUrl/);
-  assert.match(weather, /enableHighAccuracy:\s*true/);
-  assert.match(weather, /maximumAge:\s*0/);
+  assert.match(weather, /enableHighAccuracy:\s*false/);
+  assert.match(weather, /maximumAge:\s*30 \* 60 \* 1000/);
+  assert.match(weather, /sessionStorage/);
   assert.match(weather, /window\.setTimeout/);
   assert.match(weather, /localStorage/);
   assert.match(weather, /恢复自动定位/);

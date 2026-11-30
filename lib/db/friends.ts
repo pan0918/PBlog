@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { inSequence, nextSortOrderSql, renumberStatement, sortOrderBy } from './sort-order';
 
 export interface FriendRecord {
   id: string;
@@ -16,13 +17,13 @@ export interface FriendRecord {
 }
 
 export async function getPublicFriends(): Promise<FriendRecord[]> {
-  const result = await db.execute(`SELECT * FROM friends WHERE deleted_at IS NULL ORDER BY sort_order ASC, created_at DESC`);
+  const result = await db.execute(`SELECT * FROM friends WHERE deleted_at IS NULL ORDER BY ${sortOrderBy('friends')}`);
   return result.rows as unknown as FriendRecord[];
 }
 
 export async function getAdminFriends(): Promise<FriendRecord[]> {
-  const result = await db.execute(`SELECT * FROM friends WHERE deleted_at IS NULL ORDER BY sort_order ASC, updated_at DESC`);
-  return result.rows as unknown as FriendRecord[];
+  const result = await db.execute(`SELECT * FROM friends WHERE deleted_at IS NULL ORDER BY ${sortOrderBy('friends')}`);
+  return inSequence('friends', result.rows as unknown as FriendRecord[]);
 }
 
 export async function getFriendById(id: string): Promise<FriendRecord | null> {
@@ -30,17 +31,18 @@ export async function getFriendById(id: string): Promise<FriendRecord | null> {
   return result.rows.length > 0 ? (result.rows[0] as unknown as FriendRecord) : null;
 }
 
-export async function createFriend(input: { name: string; url: string; avatar_url?: string | null; description?: string | null; site_title?: string | null; sort_order?: number }): Promise<FriendRecord> {
+/** A new friend link is numbered after the last one. */
+export async function createFriend(input: { name: string; url: string; avatar_url?: string | null; description?: string | null; site_title?: string | null }): Promise<FriendRecord> {
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   await db.execute({
-    sql: `INSERT INTO friends (id, name, url, avatar_url, description, site_title, status, sort_order, created_at, updated_at, approved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    args: [id, input.name, input.url, input.avatar_url || null, input.description || null, input.site_title || null, 'approved', input.sort_order || 0, now, now, now],
+    sql: `INSERT INTO friends (id, name, url, avatar_url, description, site_title, status, sort_order, created_at, updated_at, approved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ${nextSortOrderSql('friends')}, ?, ?, ?)`,
+    args: [id, input.name, input.url, input.avatar_url || null, input.description || null, input.site_title || null, 'approved', now, now, now],
   });
   return getFriendById(id) as Promise<FriendRecord>;
 }
 
-export async function updateFriend(id: string, input: Partial<{ name: string; url: string; avatar_url: string | null; description: string | null; site_title: string | null; sort_order: number }>): Promise<void> {
+export async function updateFriend(id: string, input: Partial<{ name: string; url: string; avatar_url: string | null; description: string | null; site_title: string | null }>): Promise<void> {
   const now = new Date().toISOString();
   const fields: string[] = [];
   const args: (string | number | null)[] = [];
@@ -49,14 +51,17 @@ export async function updateFriend(id: string, input: Partial<{ name: string; ur
   if (input.avatar_url !== undefined) { fields.push('avatar_url = ?'); args.push(input.avatar_url); }
   if (input.description !== undefined) { fields.push('description = ?'); args.push(input.description); }
   if (input.site_title !== undefined) { fields.push('site_title = ?'); args.push(input.site_title); }
-  if (input.sort_order !== undefined) { fields.push('sort_order = ?'); args.push(input.sort_order); }
   if (fields.length === 0) return;
   fields.push('updated_at = ?'); args.push(now);
   args.push(id);
   await db.execute({ sql: `UPDATE friends SET ${fields.join(', ')} WHERE id = ? AND deleted_at IS NULL`, args });
 }
 
+/** Deletes a friend link and closes the gap it leaves in the numbering. */
 export async function softDeleteFriend(id: string): Promise<void> {
   const now = new Date().toISOString();
-  await db.execute({ sql: `UPDATE friends SET deleted_at = ?, updated_at = ? WHERE id = ?`, args: [now, now, id] });
+  await db.batch([
+    { sql: `UPDATE friends SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`, args: [now, now, id] },
+    renumberStatement('friends'),
+  ], 'write');
 }

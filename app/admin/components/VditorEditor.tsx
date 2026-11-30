@@ -15,48 +15,63 @@ function vditorTheme(dark: boolean) {
 interface VditorEditorProps {
   value: string;
   onChange: (value: string) => void;
-  placeholder?: string;
-  height?: number;
   cacheId?: string;
   uploadUrl?: string;
-  onReady?: () => void;
   onSaveShortcut?: () => void;
+  /** The editor opened an unsaved draft from this browser instead of `value`. */
+  onDraftRestored?: (draft: string) => void;
 }
 
 export interface VditorEditorHandle {
   getContent: () => string;
-  renderPreview: () => void;
+  /** Forgets the local draft, e.g. once it has been saved. */
   clearCache: () => void;
   isUploading: () => boolean;
-  insertMarkdown: (markdown: string) => void;
   /** Replaces the whole document; the change can still be undone in the editor. */
   setContent: (markdown: string) => void;
-  focus: () => void;
+}
+
+/**
+ * Vditor keeps the document in localStorage under the cache id, but it also
+ * writes it there right after opening, so a copy alone doesn't mean the
+ * author typed anything. This flag marks a real edit; without it the copy is
+ * dropped and the editor opens what the server has (which may be newer).
+ */
+const editedKey = (cacheId: string) => `${cacheId}:edited`;
+
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }
 
 const VditorEditor = forwardRef<VditorEditorHandle, VditorEditorProps>(
   function VditorEditor({
     value,
     onChange,
-    placeholder = '请输入 Markdown 内容...',
-    height,
     cacheId,
     uploadUrl,
-    onReady,
     onSaveShortcut,
+    onDraftRestored,
   }, ref) {
     const containerRef = useRef<HTMLDivElement>(null);
     const editorRef = useRef<VditorType | null>(null);
     const onChangeRef = useRef(onChange);
-    const onReadyRef = useRef(onReady);
     const onSaveShortcutRef = useRef(onSaveShortcut);
+    const onDraftRestoredRef = useRef(onDraftRestored);
     const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const readyRef = useRef(false);
     const { isDark } = useTheme();
 
     onChangeRef.current = onChange;
-    onReadyRef.current = onReady;
     onSaveShortcutRef.current = onSaveShortcut;
+    onDraftRestoredRef.current = onDraftRestored;
+
+    const markEdited = useCallback(() => {
+      if (cacheId) storage()?.setItem(editedKey(cacheId), '1');
+    }, [cacheId]);
 
     const debouncedOnChange = useCallback((val: string) => {
       if (debounceTimerRef.current) {
@@ -69,15 +84,16 @@ const VditorEditor = forwardRef<VditorEditorHandle, VditorEditorProps>(
 
     useImperativeHandle(ref, () => ({
       getContent: () => editorRef.current?.getValue() || '',
-      renderPreview: () => {
-        editorRef.current?.renderPreview();
+      clearCache: () => {
+        editorRef.current?.clearCache();
+        if (cacheId) storage()?.removeItem(editedKey(cacheId));
       },
-      clearCache: () => editorRef.current?.clearCache(),
       isUploading: () => Boolean(editorRef.current?.isUploading()),
-      insertMarkdown: (markdown: string) => editorRef.current?.insertValue(markdown),
-      setContent: (markdown: string) => editorRef.current?.setValue(markdown),
-      focus: () => editorRef.current?.focus(),
-    }));
+      setContent: (markdown: string) => {
+        editorRef.current?.setValue(markdown);
+        markEdited();
+      },
+    }), [cacheId, markEdited]);
 
     useEffect(() => {
       if (!containerRef.current) return;
@@ -88,11 +104,21 @@ const VditorEditor = forwardRef<VditorEditorHandle, VditorEditorProps>(
         // ThemeProvider syncs isDark after mount, so read the class the head script set.
         const theme = vditorTheme(document.documentElement.classList.contains('dark'));
 
+        // Keep a local copy only if the author edited it and it differs from the server.
+        const local = cacheId ? storage() : null;
+        const cached = local?.getItem(cacheId!) ?? null;
+        const edited = local?.getItem(editedKey(cacheId!)) === '1';
+        if (local && cached !== null && (!edited || cached === value)) {
+          local.removeItem(cacheId!);
+          local.removeItem(editedKey(cacheId!));
+        }
+        const restoredDraft = edited && cached !== null && cached !== value;
+
         const editor = new Vditor(containerRef.current!, {
           mode: 'ir',
           theme: theme.editor,
-          height: height || '100%',
-          placeholder,
+          height: '100%',
+          placeholder: '请输入 Markdown 内容...',
           value,
           toolbar: [
             'emoji', 'headings', 'bold', 'italic', 'strike', '|',
@@ -176,6 +202,7 @@ const VditorEditor = forwardRef<VditorEditorHandle, VditorEditorProps>(
             },
           },
           input: (val: string) => {
+            markEdited();
             debouncedOnChange(val);
           },
           ctrlEnter: () => {
@@ -183,7 +210,7 @@ const VditorEditor = forwardRef<VditorEditorHandle, VditorEditorProps>(
           },
           after: () => {
             readyRef.current = true;
-            onReadyRef.current?.();
+            if (restoredDraft) onDraftRestoredRef.current?.(editor.getValue());
           },
         });
 
@@ -194,16 +221,14 @@ const VditorEditor = forwardRef<VditorEditorHandle, VditorEditorProps>(
         cancelled = true;
         if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
         if (editorRef.current) {
+          // destroy() also deletes the local copy; the page asks before leaving unsaved work.
           try { editorRef.current.destroy(); } catch {}
           editorRef.current = null;
+          if (cacheId) storage()?.removeItem(editedKey(cacheId));
         }
         readyRef.current = false;
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-
-    useEffect(() => {
-      return () => { if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current); };
     }, []);
 
     // Follow the theme toggle once the editor is up.
@@ -218,7 +243,7 @@ const VditorEditor = forwardRef<VditorEditorHandle, VditorEditorProps>(
         border: '1px solid var(--admin-border)',
         borderRadius: 'var(--admin-radius)',
         overflow: 'hidden',
-        height: height ? `${height}px` : '720px',
+        height: '720px',
       }}>
         <div ref={containerRef} style={{ height: '100%' }} />
       </div>

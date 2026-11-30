@@ -1,5 +1,10 @@
 const DEFAULT_IMAGE_BED_BASE_URL = 'https://a68b43cc.cloudflare-imgbed-9pz.pages.dev';
 const DEFAULT_IMAGE_BED_UPLOAD_CHANNEL = 'huggingface';
+/**
+ * The admin editor and avatar routes run with the platform's default duration;
+ * photo creation (60 s, after downloading the original) passes a shorter limit.
+ */
+const UPLOAD_TIMEOUT_MS = 60_000;
 
 type ImageBedUploadItem = {
   src?: string;
@@ -50,19 +55,27 @@ export function findUploadedUrl(payload: unknown): string | null {
   return null;
 }
 
-export async function uploadImageToBed(file: Blob, filename: string): Promise<string> {
+export async function uploadImageToBed(file: Blob, filename: string, timeoutMs = UPLOAD_TIMEOUT_MS): Promise<string> {
   const token = process.env.IMAGE_BED_TOKEN;
   if (!token) throw new Error('IMAGE_BED_TOKEN 未配置，无法上传到图床');
 
   const formData = new FormData();
   formData.append('file', file, filename);
 
-  const response = await fetch(buildUploadUrl(), {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-    body: formData,
-  });
-  const responseText = await response.text();
+  let response: Response;
+  let responseText: string;
+  try {
+    response = await fetch(buildUploadUrl(), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    responseText = await response.text();
+  } catch (error) {
+    console.error('Image bed upload failed', error);
+    throw new Error(error instanceof Error && error.name === 'TimeoutError' ? '图床上传超时，请稍后再试' : '图床上传失败，请稍后再试');
+  }
   let payload: unknown = null;
   try {
     payload = responseText ? JSON.parse(responseText) : null;
@@ -71,9 +84,10 @@ export async function uploadImageToBed(file: Blob, filename: string): Promise<st
   }
 
   if (!response.ok) {
-    throw new Error(typeof payload === 'object' && payload && 'message' in payload
-      ? String((payload as { message?: unknown }).message)
-      : responseText || '图床上传失败');
+    // The body can be a whole HTML error page, and visitors see this message
+    // (avatar uploads), so the details only go to the logs.
+    console.error(`Image bed upload failed with HTTP ${response.status}`, responseText.slice(0, 2000));
+    throw new Error(`图床上传失败（HTTP ${response.status}）`);
   }
 
   const uploadedUrl = findUploadedUrl(payload);

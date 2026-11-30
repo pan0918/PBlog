@@ -1,6 +1,5 @@
 "use client";
 import { Images, Inbox } from 'lucide-react';
-import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -8,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
 import { loadAdminJson, peekAdminData } from '../components/adminData';
+import { OrderControls, useMoveItem } from '../components/SortOrder';
 import ToastMessage from '../components/ToastMessage';
 
 interface Album {
@@ -27,7 +27,8 @@ export default function AdminAlbumsPage() {
   const [loading, setLoading] = useState(() => !peekAdminData('/api/admin/albums'));
   const { toast, showToast } = useAdminToast();
   const [page, setPage] = useState(1);
-  const PAGE_SIZE = 5;
+  // Two full rows of the three-column grid.
+  const PAGE_SIZE = 6;
 
   const fetchAlbums = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -46,6 +47,11 @@ export default function AdminAlbumsPage() {
     fetchAlbums(controller.signal);
     return () => controller.abort();
   }, [fetchAlbums]);
+
+  const moveAlbum = useMoveItem('albums', setAlbums, useCallback((message: string) => {
+    showToast('error', message);
+    fetchAlbums();
+  }, [fetchAlbums, showToast]));
 
   const handleDelete = async (id: number, title: string) => {
     if (!confirm(`确定要删除相册「${title}」吗？相册中的照片也将被删除。`)) return;
@@ -94,8 +100,10 @@ export default function AdminAlbumsPage() {
           </div>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
-          {displayAlbums.map((album) => (
+        <div className="admin-card-grid">
+          {displayAlbums.map((album, i) => {
+            const index = (currentPage - 1) * PAGE_SIZE + i;
+            return (
             <div key={album.id} className="admin-card" style={{ padding: 0, overflow: 'hidden' }}>
               {/* Cover */}
               <div style={{ position: 'relative', aspectRatio: '16 / 10', background: 'var(--admin-bg-muted)', overflow: 'hidden', borderBottom: '1px solid var(--admin-border)' }}>
@@ -118,7 +126,15 @@ export default function AdminAlbumsPage() {
 
               {/* Info */}
               <div style={{ padding: '16px' }}>
-                <h3 style={{ fontSize: '16px', fontWeight: 600, color: 'var(--admin-text-primary)', marginBottom: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{album.title}</h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                  <h3 style={{ flex: 1, minWidth: 0, fontSize: '16px', fontWeight: 600, color: 'var(--admin-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{album.title}</h3>
+                  <OrderControls
+                    horizontal
+                    index={index}
+                    total={albums.length}
+                    onMove={(to) => { moveAlbum(album.id, index, to); setPage(Math.floor(to / PAGE_SIZE) + 1); }}
+                  />
+                </div>
                 <p style={{ fontSize: '13px', color: 'var(--admin-text-muted)', marginBottom: '16px', overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{album.description || '暂无描述'}</p>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <button
@@ -143,7 +159,8 @@ export default function AdminAlbumsPage() {
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
       <div style={{ padding: '16px 0' }}>

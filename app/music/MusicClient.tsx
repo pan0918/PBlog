@@ -2,9 +2,9 @@
 import { useEffect, useRef, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useMusic, useMusicPlayback, type Song, type LyricLine } from '../../components/MusicProvider';
+import { useMusic, useMusicPlayback } from '../../components/MusicProvider';
 import { formatTime } from '../../lib/utils';
-import { getActiveLyricIndex } from '../../lib/music-lyrics';
+import { getActiveLyricIndex, parseLrc } from '../../lib/music-lyrics';
 import { resizeImageUrl } from '../../lib/images/cdn';
 
 export default function MusicClient() {
@@ -20,36 +20,13 @@ export default function MusicClient() {
   const [activeTab, setActiveTab] = useState<'lyrics' | 'playlist'>('lyrics');
   const [showVolume, setShowVolume] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [parsedLyrics, setParsedLyrics] = useState<LyricLine[]>([]);
-
-  useEffect(() => {
-    if (!currentSong) { setParsedLyrics([]); return; }
-    const raw = currentSong.lrc || currentSong.lyric;
-    if (Array.isArray(currentSong.lyrics) && currentSong.lyrics.length > 0) {
-      setParsedLyrics(currentSong.lyrics);
-      return;
-    }
-    if (typeof raw !== 'string' || !raw) { setParsedLyrics([]); return; }
-    const lines = raw.split('\n');
-    const parsed: LyricLine[] = [];
-    const timeExp = /\[(\d{2,}):(\d{2})(?:[.:](\d{2,3}))?\]/g;
-    for (const line of lines) {
-      const text = line.replace(/\[\d{2,}:\d{2}(?:[.:]\d{2,3})?\]/g, '').trim();
-      if (!text) continue;
-      let match;
-      while ((match = timeExp.exec(line)) !== null) {
-        const min = parseInt(match[1], 10);
-        const sec = parseInt(match[2], 10);
-        const ms = match[3] ? parseFloat(`0.${match[3]}`) : 0;
-        parsed.push({ time: min * 60 + sec + ms, text });
-      }
-    }
-    setParsedLyrics(parsed.length > 0 ? parsed.sort((a, b) => a.time - b.time) : lines.map(l => ({ time: -1, text: l.trim() })).filter(l => l.text));
-  }, [currentSong]);
+  const { lines: parsedLyrics, synced: lyricsSynced } = useMemo(() => parseLrc(currentSong?.lrc), [currentSong]);
 
   const activeLyricIndex = useMemo(() => {
+    // Lyrics without timestamps have no current line.
+    if (!lyricsSynced) return -1;
     return getActiveLyricIndex(parsedLyrics, currentTime);
-  }, [currentTime, parsedLyrics]);
+  }, [currentTime, lyricsSynced, parsedLyrics]);
 
   useEffect(() => {
     // Only scroll lyrics when page is visible
@@ -235,8 +212,8 @@ export default function MusicClient() {
                       const isActive = i === activeLyricIndex;
                       return (
                         <div key={i} ref={isActive ? activeLyricRef : null}
-                          className={`transition-all duration-700 cursor-pointer px-2 md:px-4 rounded-2xl ${isActive ? 'opacity-100 scale-105 py-2 md:py-3 bg-white/10' : 'opacity-20 hover:opacity-40'}`}
-                          onClick={() => seekToSeconds(line.time)}>
+                          className={`transition-all duration-700 px-2 md:px-4 rounded-2xl ${lyricsSynced ? 'cursor-pointer' : ''} ${isActive ? 'opacity-100 scale-105 py-2 md:py-3 bg-white/10' : lyricsSynced ? 'opacity-20 hover:opacity-40' : 'opacity-70'}`}
+                          onClick={lyricsSynced ? () => seekToSeconds(line.time) : undefined}>
                           <p className={`font-black tracking-tight leading-relaxed transition-all duration-700 ${isActive ? 'text-lg md:text-2xl text-indigo-600 dark:text-indigo-400' : 'text-sm md:text-lg text-slate-700 dark:text-slate-300'}`} style={isActive ? { textShadow: '0 0 20px rgba(99,102,241,0.15)' } : {}}>{line.text}</p>
                         </div>
                       );
@@ -268,11 +245,12 @@ export default function MusicClient() {
                   aria-label="歌单，可上下滚动"
                   tabIndex={0}
                 >
-                  {filteredPlaylist.map((song, idx) => {
+                  {filteredPlaylist.map((song) => {
                     const origIdx = playlist.indexOf(song);
                     const isCurrent = origIdx === currentIndex;
+                    // Rows re-measure their layout only when the list changes, not on every playback tick.
                     return (
-                      <motion.div key={origIdx} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                      <motion.div key={origIdx} layout layoutDependency={filteredPlaylist} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
                         onClick={() => playSong(origIdx)}
                         className={`group flex items-center justify-between p-3 md:p-4 rounded-xl md:rounded-2xl cursor-pointer transition-all border ${isCurrent ? 'bg-white/70 dark:bg-slate-700/80 shadow-md border-indigo-500/30' : 'border-transparent hover:bg-white/40 dark:hover:bg-slate-700/50'}`}>
                         <div className="flex items-center gap-3 md:gap-4 w-[85%]">

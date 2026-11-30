@@ -77,6 +77,8 @@ export default function CyberCat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  // The typing dots end at the first words; sending stays off until the reply ends.
+  const [isStreaming, setIsStreaming] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [idlePhrase, setIdlePhrase] = useState('');
   const [idleBubbleShown, setIdleBubbleShown] = useState(false);
@@ -210,6 +212,7 @@ export default function CyberCat() {
     setMessages(newMsgs);
     saveHistory(newMsgs);
     setIsTyping(true);
+    setIsStreaming(true);
     setStatus(null);
     setMood('think');
 
@@ -278,6 +281,7 @@ export default function CyberCat() {
       }
       if (!controller.signal.aborted && mountedRef.current) {
         setIsTyping(false);
+        setIsStreaming(false);
         setStatus(null);
       }
     }
@@ -285,10 +289,10 @@ export default function CyberCat() {
 
   const sendMessage = useCallback(() => {
     const text = input.trim();
-    if (!text || isTyping) return;
+    if (!text || isStreaming) return;
     setInput('');
     void ask({ display: text, message: text });
-  }, [ask, input, isTyping]);
+  }, [ask, input, isStreaming]);
 
   // A quote picked with the "问煤球" button in an article.
   const askRef = useRef(ask);
@@ -464,7 +468,7 @@ export default function CyberCat() {
                   你好呀~ 我是{siteConfig.petConfig.name}，能帮你找文章、讲文章、放歌、换深色模式。看文章时选中一段字，也可以问我喵~
                 </div>
               </div>
-              {messages.length === 0 && !isTyping && (
+              {messages.length === 0 && !isStreaming && (
                 <div className="flex flex-wrap gap-1.5 pl-9">
                   {suggestions.map((text) => (
                     <button
@@ -525,7 +529,7 @@ export default function CyberCat() {
                 <button
                   type="button"
                   onClick={sendMessage}
-                  disabled={!input.trim() || isTyping}
+                  disabled={!input.trim() || isStreaming}
                   aria-label="发送"
                   className="w-8 h-8 shrink-0 rounded-xl bg-indigo-500 text-white flex items-center justify-center hover:bg-indigo-600 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 transition"
                 >

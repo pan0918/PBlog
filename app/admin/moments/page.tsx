@@ -1,6 +1,5 @@
 "use client";
 import { Inbox } from 'lucide-react';
-import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -96,7 +95,7 @@ export default function AdminMomentsPage() {
           <p>暂无数据</p>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '16px' }}>
+        <div className="admin-stack-mobile" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '16px' }}>
           {displayMoments.map((moment) => (
             <div key={moment.id} className="admin-card">
               <div style={{ padding: '20px' }}>

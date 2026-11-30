@@ -1,5 +1,4 @@
 "use client";
-import '../../admin.css';
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -17,7 +16,6 @@ export default function NewFriendPage() {
     avatar_url: '',
     description: '',
     site_title: '',
-    sort_order: 0,
   });
 
   useEffect(() => {
@@ -28,6 +26,7 @@ export default function NewFriendPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     try {
       const res = await fetch('/api/admin/friends', {
@@ -38,15 +37,15 @@ export default function NewFriendPage() {
       const data = await res.json();
       if (data.ok) {
         showToast('success', '友链创建成功');
+        // Stay disabled until the redirect, so a second click can't create a copy.
         redirectTimerRef.current = setTimeout(() => router.push('/admin/friends'), 1000);
-      } else {
-        showToast('error', data.message || '创建失败');
+        return;
       }
+      showToast('error', data.message || '创建失败');
     } catch {
       showToast('error', '创建失败');
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   };
 
   return (
@@ -86,8 +85,8 @@ export default function NewFriendPage() {
         </div>
 
         <div className="admin-form-group">
-          <label className="admin-form-label">排序</label>
-          <input type="number" className="admin-input" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: parseInt(e.target.value) || 0 })} />
+          <span className="admin-form-label">序号</span>
+          <p style={{ fontSize: '13px', lineHeight: '36px', color: 'var(--admin-text-muted)' }}>自动编号，排在最后</p>
         </div>
 
         <button type="submit" disabled={loading} className="admin-btn admin-btn-primary" style={{ width: '100%', marginTop: '8px' }}>

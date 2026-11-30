@@ -168,6 +168,7 @@ export default function MessageWall({ initialMessages }: { initialMessages: Wall
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [showScrollHint, setShowScrollHint] = useState(initialMessages.length > 10);
 
@@ -194,12 +195,18 @@ export default function MessageWall({ initialMessages }: { initialMessages: Wall
     };
   }, [initialMessages.length, updateScrollHint]);
 
+  useEffect(() => () => {
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+  }, []);
+
   const submit = async () => {
     const content = messageText.trim();
     if (!content || isSubmitting) return;
     setIsSubmitting(true);
     setError("");
     setNotice("");
+    // A new submission starts its own notice countdown.
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
 
     try {
       const response = await fetch("/api/messages", {
@@ -222,7 +229,7 @@ export default function MessageWall({ initialMessages }: { initialMessages: Wall
       setAuthorName("");
       setHoneypot("");
       setNotice(typeof payload.message === "string" ? payload.message : "留言已收到，审核后展示。");
-      setTimeout(() => setNotice(""), 3500);
+      noticeTimerRef.current = setTimeout(() => setNotice(""), 3500);
     } catch {
       setError("网络异常，请稍后再试");
     } finally {

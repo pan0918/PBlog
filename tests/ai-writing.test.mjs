@@ -6,8 +6,10 @@ import sharp from "sharp";
 // The streaming client records usage through the default database client.
 process.env.TURSO_DATABASE_URL = "file::memory:";
 
-const { buildDraftMessages, splitDraft } = await import("../lib/ai/drafting.ts");
-const { applySuggestion, parseIssues, proofread, splitForProofreading } = await import("../lib/ai/proofread.ts");
+const { buildDraftMessages, DRAFT_FAILED_MARKER, splitDraft } = await import("../lib/ai/drafting.ts");
+const { toDraftTextStream } = await import("../lib/ai/draft-stream.ts");
+const { parseIssues, proofread, splitForProofreading } = await import("../lib/ai/proofread.ts");
+const { applySuggestion } = await import("../lib/ai/proofread-apply.ts");
 const { buildCaptionMessages, captionPhoto, loadCaptionImage, parseCaption } = await import("../lib/ai/photo-caption.ts");
 const { openChatStream } = await import("../lib/ai/deepseek.ts");
 const { getAiUsageByFeature } = await import("../lib/db/ai-usage.ts");
@@ -28,6 +30,59 @@ test("drafts are written from the material only, with the title on the first lin
   assert.deepEqual(splitDraft("## 没有标题行\n正文"), { title: "", body: "## 没有标题行\n正文" });
   // While streaming, the title line may not be finished yet.
   assert.deepEqual(splitDraft("标题：半个"), { title: "半个", body: "" });
+});
+
+test("a draft that fails part-way reaches the editor as a failure, keeping the text so far", async () => {
+  const read = (stream) => new Response(stream).text();
+  const live = () => new AbortController().signal;
+  async function* failing() {
+    yield { type: "text", text: "标题：半篇\n\n第一段" };
+    throw new Error("DeepSeek went quiet");
+  }
+  async function* finished() {
+    yield { type: "text", text: "完整的草稿" };
+  }
+  assert.equal(await read(toDraftTextStream(failing(), live())), `标题：半篇\n\n第一段${DRAFT_FAILED_MARKER}`);
+  assert.equal(await read(toDraftTextStream(finished(), live())), "完整的草稿");
+  // The admin closed the drawer: nobody is listening, so nothing is added.
+  const closed = new AbortController();
+  closed.abort();
+  assert.equal(await read(toDraftTextStream(failing(), closed.signal)), "标题：半篇\n\n第一段");
+
+  // End to end: DeepSeek's connection drops after the first piece.
+  const originalFetch = globalThis.fetch;
+  process.env.DEEPSEEK_API_KEY = "test-key";
+  let pulls = 0;
+  globalThis.fetch = async () => new Response(new ReadableStream({
+    pull(controller) {
+      pulls += 1;
+      if (pulls === 1) controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: "第一段" } }] })}\n\n`));
+      else controller.error(new TypeError("terminated"));
+    },
+  }));
+  try {
+    const events = await openChatStream({ feature: "test-draft-drop", messages: [{ role: "user", content: "素材" }], maxTokens: 100 });
+    assert.equal(await read(toDraftTextStream(events, live())), `第一段${DRAFT_FAILED_MARKER}`);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.DEEPSEEK_API_KEY;
+  }
+});
+
+test("the AI drawers keep partial drafts, never stick on 起草中, and ship no prompts", async () => {
+  const [draftDrawer, proofreadDrawer, applyModule] = await Promise.all([
+    readFile("app/admin/components/AiDraftDrawer.tsx", "utf8"),
+    readFile("app/admin/components/AiProofreadDrawer.tsx", "utf8"),
+    readFile("lib/ai/proofread-apply.ts", "utf8"),
+  ]);
+  assert.match(draftDrawer, /text\.indexOf\(DRAFT_FAILED_MARKER\)/);
+  // Closing mid-generation resets the status instead of returning early.
+  assert.match(draftDrawer, /if \(controller\.signal\.aborted\) \{\s*\/\/[^\n]*\n\s*setStatus\(text\.trim\(\) \? 'done' : 'idle'\)/);
+
+  // The editor bundle gets applySuggestion without zod or the proofreading prompt.
+  assert.match(proofreadDrawer, /from '\.\.\/\.\.\/\.\.\/lib\/ai\/proofread-apply'/);
+  assert.doesNotMatch(proofreadDrawer, /lib\/ai\/proofread'/);
+  assert.doesNotMatch(applyModule, /^import /m);
 });
 
 const ARTICLE = [
@@ -190,13 +245,13 @@ test("the writing tools are admin-only, outside the visitor budget, and wired in
   assert.match(draftRoute, /signal: request\.signal/);
   assert.match(captionRoute, /photo\.thumbnail_url \|\| photo\.preview_url \|\| photo\.image_url/);
 
-  assert.match(vditor, /setContent: \(markdown: string\) => editorRef\.current\?\.setValue\(markdown\)/);
+  assert.match(vditor, /setContent: \(markdown: string\) => \{\s*editorRef\.current\?\.setValue\(markdown\);/);
   assert.match(editor, /<AiDraftDrawer/);
   assert.match(editor, /<AiProofreadDrawer/);
   assert.match(editor, /if \(title && !form\.title\.trim\(\)\) handleTitleChange\(title\)/);
 
-  // Batch captions only touch photos with no text, and keep their sort order.
+  // Batch captions only touch photos with no text, and send nothing but the caption.
   assert.match(photosPage, /!photo\.title\?\.trim\(\) && !photo\.description\?\.trim\(\)/);
-  assert.match(photosPage, /sort_order: photo\.sort_order/);
+  assert.match(photosPage, /body: JSON\.stringify\(\{ title: caption\.title, description: caption\.description \}\)/);
   assert.match(photosPage, /CAPTION_CONCURRENCY = 2/);
 });

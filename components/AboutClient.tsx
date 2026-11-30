@@ -34,7 +34,7 @@ export default function AboutClient({ contentHtml, coverImage, activities }: { c
 
       {activeTab === 'about' ? (
         <div className="rounded-3xl bg-white/60 dark:bg-slate-800/50 backdrop-blur-xl border border-white/40 dark:border-white/10 shadow-xl p-6 md:p-10">
-          <div className="prose prose-slate dark:prose-invert max-w-none text-slate-800 dark:text-slate-200" dangerouslySetInnerHTML={{ __html: contentHtml }} />
+          <div className="prose max-w-none text-slate-800 dark:text-slate-200" dangerouslySetInnerHTML={{ __html: contentHtml }} />
           <div className="mt-8 pt-6 border-t border-slate-200/50 dark:border-slate-700/50">
             <ClientSocials />
           </div>

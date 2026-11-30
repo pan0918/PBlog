@@ -1,9 +1,7 @@
 "use client";
 import { Inbox } from 'lucide-react';
-import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
 import { loadAdminJson, peekAdminData } from '../components/adminData';
@@ -23,6 +21,7 @@ export default function AdminTagsPage() {
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
   const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState({ name: '', slug: '' });
 
@@ -52,6 +51,8 @@ export default function AdminTagsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
     try {
       const url = editingId ? `/api/admin/tags/${editingId}` : '/api/admin/tags';
       const method = editingId ? 'PUT' : 'POST';
@@ -71,6 +72,7 @@ export default function AdminTagsPage() {
     } catch {
       showToast('error', '操作失败');
     }
+    setSaving(false);
   };
 
   const handleEdit = (tag: Tag) => {
@@ -153,6 +155,7 @@ export default function AdminTagsPage() {
               </button>
               <button
                 type="submit"
+                disabled={saving}
                 className="admin-btn admin-btn-primary"
               >
                 {editingId ? '更新' : '创建'}

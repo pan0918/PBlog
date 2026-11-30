@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { LogOut, ShieldCheck, X } from 'lucide-react';
 import useDialogFocusTrap from '../comments/useDialogFocusTrap';
@@ -10,12 +11,19 @@ export default function AuthorAccountDialog({ open, username, onClose, onLogout 
   onClose: () => void;
   onLogout: () => void;
 }) {
+  const [error, setError] = useState<string | null>(null);
   const dialogRef = useDialogFocusTrap(open, onClose);
   if (!open) return null;
 
   const logout = async () => {
-    const response = await fetch('/api/admin/logout', { method: 'POST' });
-    if (!response.ok) return;
+    setError(null);
+    try {
+      const response = await fetch('/api/admin/logout', { method: 'POST' });
+      if (!response.ok) throw new Error();
+    } catch {
+      setError('退出失败，请稍后再试');
+      return;
+    }
     onLogout();
     onClose();
   };
@@ -35,6 +43,7 @@ export default function AuthorAccountDialog({ open, username, onClose, onLogout 
           <Link href="/admin" onClick={onClose} className="rounded-xl bg-indigo-600 px-4 py-3 text-center text-sm font-black text-white hover:bg-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500">进入管理后台</Link>
           <button type="button" onClick={() => void logout()} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/10"><LogOut size={17} />退出登录</button>
         </div>
+        {error && <p className="mt-4 text-sm text-red-600 dark:text-red-400" role="alert">{error}</p>}
       </div>
     </div>
   );

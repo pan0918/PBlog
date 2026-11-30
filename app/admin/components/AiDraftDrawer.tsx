@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AdminDrawer from './AdminDrawer';
-import { MAX_INSTRUCTION_LENGTH, MAX_MATERIAL_LENGTH, splitDraft } from '../../../lib/ai/drafting';
+import { DRAFT_FAILED_MARKER, MAX_INSTRUCTION_LENGTH, MAX_MATERIAL_LENGTH, splitDraft } from '../../../lib/ai/drafting';
 
 interface AiDraftDrawerProps {
   open: boolean;
@@ -59,6 +59,13 @@ export default function AiDraftDrawer({ open, onClose, currentTitle, hasContent,
         const { value, done } = await reader.read();
         if (done) break;
         text += decoder.decode(value, { stream: true });
+        const failedAt = text.indexOf(DRAFT_FAILED_MARKER);
+        if (failedAt !== -1) {
+          // The server hit an error part-way; handled like a dropped connection below.
+          text = text.slice(0, failedAt);
+          setOutput(text);
+          throw new Error('draft stream failed');
+        }
         setOutput(text);
       }
       text += decoder.decode();
@@ -66,7 +73,12 @@ export default function AiDraftDrawer({ open, onClose, currentTitle, hasContent,
       setStatus(text.trim() ? 'done' : 'error');
       if (!text.trim()) setMessage('AI 没有返回内容，请再试一次');
     } catch {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        // Closed mid-generation: don't leave the button stuck on 起草中.
+        setStatus(text.trim() ? 'done' : 'idle');
+        if (text.trim()) setMessage('已停止生成，草稿可能不完整');
+        return;
+      }
       // Keep whatever arrived; the author can still use or regenerate it.
       setStatus(text.trim() ? 'done' : 'error');
       setMessage(text.trim() ? '连接中断了，草稿可能不完整' : 'AI 起草失败，请稍后再试');

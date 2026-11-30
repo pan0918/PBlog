@@ -6,9 +6,14 @@ const btnClass = "w-9 h-9 rounded-xl bg-white/50 dark:bg-slate-700/50 flex items
 
 export default function ClientSocials() {
   const { showToast } = useToast();
-  const copy = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
-    showToast(`${label}已复制到剪贴板: ${text}`, 'success');
+  const copy = async (text: string, label: string) => {
+    try {
+      // navigator.clipboard is missing outside secure contexts; that throws here too.
+      await navigator.clipboard.writeText(text);
+      showToast(`${label}已复制到剪贴板: ${text}`, 'success');
+    } catch {
+      showToast(`复制失败，请手动复制${label}: ${text}`, 'error');
+    }
   };
 
   return (

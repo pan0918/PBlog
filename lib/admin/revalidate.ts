@@ -24,17 +24,17 @@ export function revalidateAfterProject() {
 }
 
 export function revalidateAfterFriend() {
-  revalidatePath('/admin');
   revalidatePath('/friends');
 }
 
 export function revalidateAfterMessage() {
-  revalidatePath('/admin');
   revalidatePath('/chatter');
   revalidatePath('/');
 }
 
 export function revalidateAfterAlbum() {
+  // Deleting an album deletes its photos, which the homepage counts.
+  revalidateTag('homepage-stats', 'max');
   revalidatePath('/');
   revalidatePath('/photowall');
 }

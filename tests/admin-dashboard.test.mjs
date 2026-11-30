@@ -15,7 +15,9 @@ test("admin dashboard reads live counts and uses the same pending-message scope 
   assert.match(dashboard, /label:\s*['"]留言待审['"]/);
   assert.equal((dashboard.match(/db\.execute/g) || []).length, 1);
   assert.match(messagesPage, /m\.status === filter/);
-  assert.match(revalidation, /revalidateAfterMessage\(\)[\s\S]*?revalidatePath\(['"]\/admin['"]\)/);
+  // The dashboard is rendered per request, so moderation only refreshes the public wall.
+  assert.match(revalidation, /revalidateAfterMessage\(\)[\s\S]*?revalidatePath\(['"]\/chatter['"]\)/);
+  assert.doesNotMatch(revalidation, /revalidatePath\(['"]\/admin['"]\)/);
 });
 
 test("friend links are managed directly without an approval workflow", async () => {
@@ -35,7 +37,7 @@ test("friend links are managed directly without an approval workflow", async () 
   assert.doesNotMatch(dashboard, /友链待审|FROM friends WHERE status = ['"]pending['"]/i);
 
   assert.match(repository, /getPublicFriends/);
-  assert.match(repository, /SELECT \* FROM friends WHERE deleted_at IS NULL ORDER BY sort_order/i);
+  assert.match(repository, /SELECT \* FROM friends WHERE deleted_at IS NULL ORDER BY \$\{sortOrderBy\('friends'\)\}/);
   assert.doesNotMatch(repository, /approveFriend|rejectFriend/);
   assert.match(publicPage, /getPublicFriends/);
 

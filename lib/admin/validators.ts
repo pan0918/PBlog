@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import { SORTABLE_TABLES } from '../db/sort-order';
+
+// Update schemas are built from fields without defaults: zod 4 fills a
+// default in even inside .partial(), so an edit that left out `status` would
+// otherwise publish a draft (or unpublish a post).
 
 // --- Auth ---
 export const loginSchema = z.object({
@@ -7,7 +12,7 @@ export const loginSchema = z.object({
 });
 
 // --- Posts ---
-export const createPostSchema = z.object({
+const postFields = z.object({
   title: z.string().min(1, '标题不能为空').max(200),
   slug: z.string().min(1, 'slug 不能为空').max(200),
   summary: z.string().max(500).optional().nullable(),
@@ -15,12 +20,17 @@ export const createPostSchema = z.object({
   cover_url: z.string().url('封面 URL 格式不正确').optional().nullable().or(z.literal('')),
   category_id: z.string().uuid().optional().nullable(),
   tag_ids: z.array(z.string().uuid()).optional(),
-  status: z.enum(['draft', 'published']).default('draft'),
-  is_pinned: z.number().int().min(0).max(1).default(0),
+  status: z.enum(['draft', 'published']),
+  is_pinned: z.number().int().min(0).max(1),
   published_at: z.string().optional().nullable(),
 });
 
-export const updatePostSchema = createPostSchema.partial();
+export const createPostSchema = postFields.extend({
+  status: postFields.shape.status.default('draft'),
+  is_pinned: postFields.shape.is_pinned.default(0),
+});
+
+export const updatePostSchema = postFields.partial();
 
 export const aiPostMetaSchema = z.object({
   title: z.string().max(200).default(''),
@@ -42,11 +52,12 @@ export const aiPhotoCaptionSchema = z.object({
 });
 
 // --- Categories ---
+// Sortable content has no sort_order field: numbers are assigned on create
+// and changed through /api/admin/sort-order.
 export const createCategorySchema = z.object({
   name: z.string().min(1, '名称不能为空').max(50),
   slug: z.string().min(1, 'slug 不能为空').max(50),
   description: z.string().max(200).optional().nullable(),
-  sort_order: z.number().int().default(0),
 });
 
 export const updateCategorySchema = createCategorySchema.partial();
@@ -60,32 +71,35 @@ export const createTagSchema = z.object({
 export const updateTagSchema = createTagSchema.partial();
 
 // --- Moments ---
-export const createMomentSchema = z.object({
+const momentFields = z.object({
   content: z.string().min(1, '内容不能为空'),
   mood: z.string().max(20).optional().nullable(),
   weather: z.string().max(20).optional().nullable(),
   location: z.string().max(100).optional().nullable(),
-  status: z.enum(['draft', 'published']).default('published'),
+  status: z.enum(['draft', 'published']),
   published_at: z.string().optional().nullable(),
 });
 
-export const updateMomentSchema = createMomentSchema.partial();
+export const createMomentSchema = momentFields.extend({ status: momentFields.shape.status.default('published') });
+
+export const updateMomentSchema = momentFields.partial();
 
 // --- Projects ---
-export const createProjectSchema = z.object({
+const projectFields = z.object({
   title: z.string().min(1, '名称不能为空').max(100),
   slug: z.string().min(1, 'slug 不能为空').max(100),
   description: z.string().max(500).optional().nullable(),
   content: z.string().optional().nullable(),
   project_url: z.string().url().optional().nullable().or(z.literal('')),
   github_url: z.string().url().optional().nullable().or(z.literal('')),
-  status: z.enum(['draft', 'published']).default('published'),
-  sort_order: z.number().int().default(0),
+  status: z.enum(['draft', 'published']),
   started_at: z.string().optional().nullable(),
   ended_at: z.string().optional().nullable(),
 });
 
-export const updateProjectSchema = createProjectSchema.partial();
+export const createProjectSchema = projectFields.extend({ status: projectFields.shape.status.default('published') });
+
+export const updateProjectSchema = projectFields.partial();
 
 // --- Friends ---
 export const createFriendSchema = z.object({
@@ -94,23 +108,23 @@ export const createFriendSchema = z.object({
   avatar_url: z.string().url().optional().nullable().or(z.literal('')),
   description: z.string().max(200).optional().nullable(),
   site_title: z.string().max(100).optional().nullable(),
-  sort_order: z.number().int().default(0),
 });
 
 export const updateFriendSchema = createFriendSchema.partial();
 
 // --- Albums ---
-export const createAlbumSchema = z.object({
+const albumFields = z.object({
   title: z.string().min(1, '标题不能为空').max(100),
   slug: z.string().min(1, 'slug 不能为空').max(100),
   description: z.string().max(500).optional().nullable(),
   cover_url: z.string().url().optional().nullable().or(z.literal('')),
   location: z.string().max(100).optional().nullable(),
-  status: z.enum(['draft', 'published']).default('published'),
-  sort_order: z.number().int().default(0),
+  status: z.enum(['draft', 'published']),
 });
 
-export const updateAlbumSchema = createAlbumSchema.partial();
+export const createAlbumSchema = albumFields.extend({ status: albumFields.shape.status.default('published') });
+
+export const updateAlbumSchema = albumFields.partial();
 
 // --- Photos ---
 export const createPhotoSchema = z.object({
@@ -121,7 +135,6 @@ export const createPhotoSchema = z.object({
   preview_url: z.string().url().optional().nullable().or(z.literal('')),
   width: z.number().int().positive().optional().nullable(),
   height: z.number().int().positive().optional().nullable(),
-  sort_order: z.number().int().default(0),
 });
 
 export const updatePhotoSchema = createPhotoSchema.partial();
@@ -134,7 +147,12 @@ export const createSongSchema = z.object({
   pic: z.string().url().optional().nullable().or(z.literal('')),
   url: z.string().url('音频 URL 格式不正确'),
   lrc: z.string().optional().nullable(),
-  sort_order: z.number().int().default(0),
 });
 
 export const updateSongSchema = createSongSchema.partial();
+
+export const sortOrderMoveSchema = z.object({
+  table: z.enum(SORTABLE_TABLES),
+  id: z.string().min(1).max(100),
+  position: z.number().int().min(1, '位置从 1 开始'),
+});

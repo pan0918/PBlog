@@ -86,29 +86,6 @@ export async function getPostById(id: string): Promise<PostWithMeta | null> {
   return result.rows.length > 0 ? toPostWithMeta(result.columns, result.rows[0]) : null;
 }
 
-/** 前台：根据 slug 获取已发布文章 */
-export async function getPublishedPostBySlug(slug: string): Promise<PostWithMeta | null> {
-  let result = await db.execute({
-    sql: `SELECT p.*, c.name as category_name, c.slug as category_slug FROM posts p LEFT JOIN categories c ON p.category_id = c.id WHERE p.slug = ? AND p.status = 'published' AND p.deleted_at IS NULL`,
-    args: [slug],
-  });
-  if (result.rows.length === 0 && slug.includes('/')) {
-    const legacySlug = slug.replace(/\//g, '-');
-    result = await db.execute({
-      sql: `SELECT p.*, c.name as category_name, c.slug as category_slug FROM posts p LEFT JOIN categories c ON p.category_id = c.id WHERE p.slug = ? AND p.status = 'published' AND p.deleted_at IS NULL`,
-      args: [legacySlug],
-    });
-  }
-  if (result.rows.length === 0) return null;
-  const post = result.rows[0] as unknown as PostWithMeta;
-  const tagsResult = await db.execute({
-    sql: `SELECT t.id, t.name, t.slug FROM tags t JOIN post_tags pt ON pt.tag_id = t.id WHERE pt.post_id = ?`,
-    args: [post.id],
-  });
-  post.tags = tagsResult.rows as unknown as { id: string; name: string; slug: string }[];
-  return post;
-}
-
 /**
  * Links tags to a post. Runs only while the post exists and isn't deleted, so a
  * write batch for a missing post leaves post_tags alone.
@@ -211,9 +188,20 @@ export async function softDeletePost(id: string): Promise<void> {
   await db.execute({ sql: `UPDATE posts SET deleted_at = ?, updated_at = ? WHERE id = ?`, args: [now, now, id] });
 }
 
-/** 增加浏览量 */
-export async function incrementViewCount(id: string): Promise<void> {
-  await db.execute({ sql: `UPDATE posts SET view_count = view_count + 1 WHERE id = ?`, args: [id] });
+/**
+ * Counts a visit to a published post in one statement and returns the new
+ * total, or null when there is no such post. Old links with "/" in the slug
+ * still find the post saved with "-".
+ */
+export async function incrementViewCount(slug: string): Promise<number | null> {
+  const result = await db.execute({
+    sql: `UPDATE posts SET view_count = view_count + 1
+          WHERE id = (SELECT id FROM posts WHERE slug IN (?, ?) AND status = 'published' AND deleted_at IS NULL
+                      ORDER BY slug = ? DESC LIMIT 1)
+          RETURNING view_count`,
+    args: [slug, slug.replace(/\//g, '-'), slug],
+  });
+  return result.rows.length > 0 ? Number(result.rows[0].view_count) : null;
 }
 
 export async function getPostSlugsByCategoryId(categoryId: string): Promise<string[]> {

@@ -1,12 +1,11 @@
 "use client";
 import { Inbox } from 'lucide-react';
-import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
 import { loadAdminJson, peekAdminData } from '../components/adminData';
+import { OrderControls, useMoveItem } from '../components/SortOrder';
 import ToastMessage from '../components/ToastMessage';
 
 interface Category {
@@ -14,7 +13,6 @@ interface Category {
   name: string;
   slug: string;
   description: string;
-  sort_order: number;
 }
 
 export default function AdminCategoriesPage() {
@@ -25,8 +23,9 @@ export default function AdminCategoriesPage() {
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
   const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [form, setForm] = useState({ name: '', slug: '', description: '', sort_order: 0 });
+  const [form, setForm] = useState({ name: '', slug: '', description: '' });
 
   const fetchCategories = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -46,14 +45,21 @@ export default function AdminCategoriesPage() {
     return () => controller.abort();
   }, [fetchCategories]);
 
+  const moveCategory = useMoveItem('categories', setCategories, useCallback((message: string) => {
+    showToast('error', message);
+    fetchCategories();
+  }, [fetchCategories, showToast]));
+
   const resetForm = () => {
-    setForm({ name: '', slug: '', description: '', sort_order: 0 });
+    setForm({ name: '', slug: '', description: '' });
     setShowForm(false);
     setEditingId(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
     try {
       const url = editingId ? `/api/admin/categories/${editingId}` : '/api/admin/categories';
       const method = editingId ? 'PUT' : 'POST';
@@ -73,10 +79,11 @@ export default function AdminCategoriesPage() {
     } catch {
       showToast('error', '操作失败');
     }
+    setSaving(false);
   };
 
   const handleEdit = (cat: Category) => {
-    setForm({ name: cat.name, slug: cat.slug, description: cat.description || '', sort_order: cat.sort_order });
+    setForm({ name: cat.name, slug: cat.slug, description: cat.description || '' });
     setEditingId(cat.id);
     setShowForm(true);
   };
@@ -155,13 +162,10 @@ export default function AdminCategoriesPage() {
               />
             </div>
             <div className="admin-form-group">
-              <label className="admin-form-label">排序</label>
-              <input
-                type="number"
-                value={form.sort_order}
-                onChange={(e) => setForm({ ...form, sort_order: parseInt(e.target.value) || 0 })}
-                className="admin-input"
-              />
+              <span className="admin-form-label">序号</span>
+              <p style={{ fontSize: '13px', lineHeight: '36px', color: 'var(--admin-text-muted)' }}>
+                {editingId ? '在列表里用箭头调整' : '自动编号，排在最后'}
+              </p>
             </div>
             <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', gap: '12px', paddingTop: '8px' }}>
               <button
@@ -173,6 +177,7 @@ export default function AdminCategoriesPage() {
               </button>
               <button
                 type="submit"
+                disabled={saving}
                 className="admin-btn admin-btn-primary"
               >
                 {editingId ? '更新' : '创建'}
@@ -199,7 +204,7 @@ export default function AdminCategoriesPage() {
                 <th>名称</th>
                 <th>Slug</th>
                 <th>描述</th>
-                <th>排序</th>
+                <th>序号</th>
                 <th style={{ textAlign: 'right' }}>操作</th>
               </tr>
             </thead>
@@ -213,12 +218,20 @@ export default function AdminCategoriesPage() {
                     </div>
                   </td>
                 </tr>
-              ) : displayCategories.map((cat) => (
+              ) : displayCategories.map((cat, i) => {
+                const index = (currentPage - 1) * PAGE_SIZE + i;
+                return (
                 <tr key={cat.id}>
                   <td><strong>{cat.name}</strong></td>
                   <td style={{ fontFamily: 'monospace', fontSize: '12px' }}>{cat.slug}</td>
                   <td style={{ opacity: 0.6 }}>{cat.description || '-'}</td>
-                  <td>{cat.sort_order}</td>
+                  <td>
+                    <OrderControls
+                      index={index}
+                      total={categories.length}
+                      onMove={(to) => { moveCategory(cat.id, index, to); setPage(Math.floor(to / PAGE_SIZE) + 1); }}
+                    />
+                  </td>
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px' }}>
                       <button
@@ -236,7 +249,8 @@ export default function AdminCategoriesPage() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

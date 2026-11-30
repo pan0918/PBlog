@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { FileSearch, LoaderCircle, PenLine, Sparkles } from 'lucide-react';
 import VditorEditor, { type VditorEditorHandle } from './VditorEditor';
+import { generateSlug } from '../../../lib/admin/slug';
 import AiDraftDrawer from './AiDraftDrawer';
 import AiProofreadDrawer from './AiProofreadDrawer';
 import { useAdminToast } from './useAdminToast';
@@ -49,14 +50,6 @@ interface PostEditorWorkspaceProps {
   autoSlug?: boolean;
 }
 
-function generateSlug(value: string) {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9一-龥]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
-
 function getWritingStats(content: string) {
   const wordCount = content.replace(/\s/g, '').length;
   const charCount = content.length;
@@ -99,6 +92,8 @@ export default function PostEditorWorkspace({
   const [suggestedTags, setSuggestedTags] = useState<string[]>([]);
   const { toast, showToast } = useAdminToast();
   const [isDirty, setIsDirty] = useState(false);
+  // The body came from this browser's unsaved draft rather than the saved post.
+  const [draftRestored, setDraftRestored] = useState(false);
 
   const updateForm = useCallback((patch: Partial<PostEditorForm>) => {
     setForm((current) => ({ ...current, ...patch }));
@@ -131,6 +126,36 @@ export default function PostEditorWorkspace({
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [isDirty]);
 
+  // Links inside the app don't unload the page, so beforeunload never asks;
+  // check them before the router takes over (capture runs ahead of <Link>).
+  useEffect(() => {
+    if (!isDirty) return;
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      if (!(link instanceof HTMLAnchorElement) || link.target === '_blank' || link.origin !== window.location.origin) return;
+      if (link.pathname === window.location.pathname) return;
+      if (window.confirm('还有没保存的修改，离开后会丢失。确定离开吗？')) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener('click', onClick, true);
+    return () => window.removeEventListener('click', onClick, true);
+  }, [isDirty]);
+
+  const handleDraftRestored = useCallback((draft: string) => {
+    updateForm({ content: draft });
+    setDraftRestored(true);
+  }, [updateForm]);
+
+  const discardRestoredDraft = useCallback(() => {
+    editorRef.current?.setContent(initialForm.content);
+    editorRef.current?.clearCache();
+    setForm((current) => ({ ...current, content: initialForm.content }));
+    setDraftRestored(false);
+    setIsDirty(false);
+  }, [initialForm.content]);
+
   const selectedTags = useMemo(
     () => tags.filter((tag) => selectedTagIds.includes(tag.id)),
     [tags, selectedTagIds],
@@ -148,10 +173,11 @@ export default function PostEditorWorkspace({
     setIsDirty(true);
   }, []);
 
+  // The slug follows the name until it is edited by hand.
   const handleNewTagNameChange = useCallback((value: string) => {
+    setNewTagSlug((current) => (!current || current === generateSlug(newTagName) ? generateSlug(value) : current));
     setNewTagName(value);
-    setNewTagSlug((current) => current || generateSlug(value));
-  }, []);
+  }, [newTagName]);
 
   /** Creates a tag and selects it. Returns whether it succeeded. */
   const createTag = useCallback(async (name: string, slug: string) => {
@@ -273,6 +299,7 @@ export default function PostEditorWorkspace({
         editorRef.current?.clearCache();
         setForm((current) => ({ ...current, content }));
         setIsDirty(false);
+        setDraftRestored(false);
         showToast('success', successMessage);
         if (mode === 'create' && data.data?.id) {
           router.replace(`/admin/posts/${data.data.id}/edit`);
@@ -306,14 +333,14 @@ export default function PostEditorWorkspace({
       </div>
 
       <div className="admin-card" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, alignItems: 'start' }}>
+        <div className="admin-stack-mobile" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, alignItems: 'start' }}>
           <div className="admin-form-group" style={{ marginBottom: 0 }}>
             <label className="admin-form-label">封面图 URL</label>
             <input
               type="text"
               value={form.cover_url}
               onChange={(event) => updateForm({ cover_url: event.target.value })}
-              placeholder="https://... 或 /uploads/admin/..."
+              placeholder="https://...（完整图片地址）"
               className="admin-input"
             />
           </div>
@@ -370,7 +397,7 @@ export default function PostEditorWorkspace({
       </div>
 
       <div className="admin-card" style={{ marginBottom: 16, padding: '16px 24px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 16 }}>
+        <div className="admin-stack-mobile" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 16 }}>
           <div className="admin-form-group" style={{ marginBottom: 0 }}>
             <label className="admin-form-label">标题</label>
             <input
@@ -424,8 +451,14 @@ export default function PostEditorWorkspace({
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 268px', gap: 16, alignItems: 'start', marginBottom: 20 }}>
+      <div className="admin-stack-mobile" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 268px', gap: 16, alignItems: 'start', marginBottom: 20 }}>
         <div style={{ display: 'flex', flexDirection: 'column' }}>
+          {draftRestored && (
+            <div className="admin-alert admin-alert-warning" role="status" style={{ marginBottom: 12, alignItems: 'center', justifyContent: 'space-between' }}>
+              <span>编辑器里是这台电脑上次没保存的正文，和已保存的版本不同。</span>
+              <button type="button" className="admin-btn-text" onClick={discardRestoredDraft}>用回已保存的版本</button>
+            </div>
+          )}
           <VditorEditor
             ref={editorRef}
             value={form.content}
@@ -433,6 +466,7 @@ export default function PostEditorWorkspace({
             uploadUrl="/api/admin/uploads"
             onChange={(content) => updateForm({ content })}
             onSaveShortcut={handleSubmit}
+            onDraftRestored={handleDraftRestored}
           />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingTop: 16 }}>
             <button type="button" onClick={handleSubmit} disabled={loading} className="admin-btn admin-btn-primary" style={{ height: 48, padding: '0 48px', fontSize: 15, fontWeight: 600, borderRadius: 10 }}>

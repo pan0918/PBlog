@@ -61,6 +61,11 @@ export default function AdminCommentsPage() {
     return () => controller.abort();
   }, [fetchComments]);
 
+  // Moderating the last row of the last page can leave that page empty.
+  useEffect(() => {
+    if (data && data.items.length === 0 && page > 1) setPage(Math.max(1, Math.ceil(data.total / pageSize)));
+  }, [data, page, pageSize]);
+
   async function updateStatus(id: string, nextStatus: AdminComment['status']) {
     if (nextStatus === 'deleted' && !window.confirm('确定删除这条评论吗？删除后仍可在筛选器中恢复。')) return;
     try {

@@ -8,14 +8,6 @@ export function useAdminToast() {
   const [toast, setToast] = useState<AdminToast>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const clearToast = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    setToast(null);
-  }, []);
-
   const showToast = useCallback((type: 'success' | 'error', message: string) => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
@@ -36,5 +28,5 @@ export function useAdminToast() {
     };
   }, []);
 
-  return { toast, showToast, clearToast };
+  return { toast, showToast };
 }

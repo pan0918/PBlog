@@ -1,5 +1,4 @@
 "use client";
-import '../../../admin.css';
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';

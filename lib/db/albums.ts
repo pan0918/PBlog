@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { inSequence, nextSortOrderSql, renumberStatement, sortOrderBy } from './sort-order';
 
 export interface AlbumRecord {
   id: string;
@@ -15,7 +16,7 @@ export interface AlbumRecord {
 }
 
 export async function getPublishedAlbums(): Promise<AlbumRecord[]> {
-  const result = await db.execute(`SELECT * FROM albums WHERE status = 'published' AND deleted_at IS NULL ORDER BY sort_order ASC, created_at DESC`);
+  const result = await db.execute(`SELECT * FROM albums WHERE status = 'published' AND deleted_at IS NULL ORDER BY ${sortOrderBy('albums')}`);
   return result.rows as unknown as AlbumRecord[];
 }
 
@@ -25,9 +26,9 @@ export type AdminAlbum = AlbumRecord & { photo_count: number };
 export async function getAdminAlbumsWithPhotoCount(): Promise<AdminAlbum[]> {
   const result = await db.execute(`
     SELECT a.*, (SELECT COUNT(*) FROM photos p WHERE p.album_id = a.id AND p.deleted_at IS NULL) AS photo_count
-    FROM albums a WHERE a.deleted_at IS NULL ORDER BY a.sort_order ASC, a.updated_at DESC
+    FROM albums a WHERE a.deleted_at IS NULL ORDER BY ${sortOrderBy('albums', 'a')}
   `);
-  return result.rows.map((row) => ({ ...(row as unknown as AlbumRecord), photo_count: Number(row.photo_count ?? 0) }));
+  return inSequence('albums', result.rows.map((row) => ({ ...(row as unknown as AlbumRecord), photo_count: Number(row.photo_count ?? 0) })));
 }
 
 export async function getAlbumById(id: string): Promise<AlbumRecord | null> {
@@ -35,17 +36,18 @@ export async function getAlbumById(id: string): Promise<AlbumRecord | null> {
   return result.rows.length > 0 ? (result.rows[0] as unknown as AlbumRecord) : null;
 }
 
-export async function createAlbum(input: { title: string; slug: string; description?: string | null; cover_url?: string | null; location?: string | null; status?: string; sort_order?: number }): Promise<AlbumRecord> {
+/** A new album is numbered after the last one. */
+export async function createAlbum(input: { title: string; slug: string; description?: string | null; cover_url?: string | null; location?: string | null; status?: string }): Promise<AlbumRecord> {
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   await db.execute({
-    sql: `INSERT INTO albums (id, title, slug, description, cover_url, location, status, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    args: [id, input.title, input.slug, input.description || null, input.cover_url || null, input.location || null, input.status || 'published', input.sort_order || 0, now, now],
+    sql: `INSERT INTO albums (id, title, slug, description, cover_url, location, status, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ${nextSortOrderSql('albums')}, ?, ?)`,
+    args: [id, input.title, input.slug, input.description || null, input.cover_url || null, input.location || null, input.status || 'published', now, now],
   });
   return getAlbumById(id) as Promise<AlbumRecord>;
 }
 
-export async function updateAlbum(id: string, input: Partial<{ title: string; slug: string; description: string | null; cover_url: string | null; location: string | null; status: string; sort_order: number }>): Promise<void> {
+export async function updateAlbum(id: string, input: Partial<{ title: string; slug: string; description: string | null; cover_url: string | null; location: string | null; status: string }>): Promise<void> {
   const now = new Date().toISOString();
   const fields: string[] = [];
   const args: (string | number | null)[] = [];
@@ -55,14 +57,21 @@ export async function updateAlbum(id: string, input: Partial<{ title: string; sl
   if (input.cover_url !== undefined) { fields.push('cover_url = ?'); args.push(input.cover_url); }
   if (input.location !== undefined) { fields.push('location = ?'); args.push(input.location); }
   if (input.status !== undefined) { fields.push('status = ?'); args.push(input.status); }
-  if (input.sort_order !== undefined) { fields.push('sort_order = ?'); args.push(input.sort_order); }
   if (fields.length === 0) return;
   fields.push('updated_at = ?'); args.push(now);
   args.push(id);
   await db.execute({ sql: `UPDATE albums SET ${fields.join(', ')} WHERE id = ? AND deleted_at IS NULL`, args });
 }
 
+/**
+ * Deletes an album together with its photos (so photo counts drop with it)
+ * and closes the gap it leaves in the numbering.
+ */
 export async function softDeleteAlbum(id: string): Promise<void> {
   const now = new Date().toISOString();
-  await db.execute({ sql: `UPDATE albums SET deleted_at = ?, updated_at = ? WHERE id = ?`, args: [now, now, id] });
+  await db.batch([
+    { sql: `UPDATE albums SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`, args: [now, now, id] },
+    { sql: `UPDATE photos SET deleted_at = ?, updated_at = ? WHERE album_id = ? AND deleted_at IS NULL`, args: [now, now, id] },
+    renumberStatement('albums'),
+  ], 'write');
 }

@@ -28,6 +28,12 @@ test("public JWTs cannot be replayed as administrator sessions", async () => {
   assert.deepEqual(await verifyAdminToken(adminToken), { sub: "a1", username: "admin" });
   const publicToken = await signPublicUserToken({ sub: "u1", username: "alice", sessionVersion: 1 });
   assert.equal(await verifyAdminToken(publicToken), null);
+
+  // A token with no issuer or audience (the old format, long expired) is not an admin session either.
+  const { SignJWT } = await import("jose");
+  const { getJwtSecret } = await import("../lib/admin/jwt-secret.ts");
+  const bare = await new SignJWT({ sub: "a1", username: "admin" }).setProtectedHeader({ alg: "HS256" }).setExpirationTime("1h").sign(getJwtSecret());
+  assert.equal(await verifyAdminToken(bare), null);
 });
 
 test("durable public rate keys do not expose identifiers or IPs", async () => {

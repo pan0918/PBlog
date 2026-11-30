@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { requireAdmin, error, readBody } from '../../../../../lib/admin/api-helpers';
 import { aiDraftSchema } from '../../../../../lib/admin/validators';
 import { isAiConfigured, openChatStream } from '../../../../../lib/ai/deepseek';
+import { toDraftTextStream } from '../../../../../lib/ai/draft-stream';
 import { buildDraftMessages, DRAFT_MAX_TOKENS } from '../../../../../lib/ai/drafting';
 
 export const runtime = 'nodejs';
@@ -31,25 +32,7 @@ export async function POST(request: NextRequest) {
     return error('AI 起草失败，请稍后再试', 502);
   }
 
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const { value, done } = await events.next();
-        if (!done) {
-          if (value.type === 'text') controller.enqueue(encoder.encode(value.text));
-          return;
-        }
-      } catch (err) {
-        if (!request.signal.aborted) console.error('Draft stream failed', err);
-      }
-      try { controller.close(); } catch {}
-    },
-    async cancel() {
-      await events.return(undefined).catch(() => {});
-    },
-  });
-  return new Response(stream, {
+  return new Response(toDraftTextStream(events, request.signal), {
     headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
   });
 }

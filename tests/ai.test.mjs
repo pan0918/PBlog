@@ -34,7 +34,7 @@ async function withStubbedFetch(respond, run) {
   process.env.DEEPSEEK_API_KEY = "test-key";
   globalThis.fetch = async (url, init) => {
     requests.push({ url: String(url), init, body: JSON.parse(init.body) });
-    return respond();
+    return respond(init);
   };
   try {
     await run(requests);
@@ -158,6 +158,93 @@ test("a chat stream cut short records a high estimate instead of nothing", async
   assert.equal(row.calls, 1);
   assert.equal(row.completionTokens, 200);
   assert.equal(row.cacheMissTokens, 3);
+});
+
+/** An upstream body the test feeds by hand. */
+function controlledStream() {
+  const encoder = new TextEncoder();
+  let controller;
+  const state = { cancelled: false };
+  state.body = new ReadableStream({
+    start(c) { controller = c; },
+    cancel() { state.cancelled = true; },
+  });
+  state.push = (text) => controller.enqueue(encoder.encode(text));
+  state.close = () => controller.close();
+  state.fail = (error) => controller.error(error);
+  return state;
+}
+
+const sseText = (text) => `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`;
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test("a streamed reply may run past the request timeout as long as it keeps moving", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const upstream = controlledStream();
+  await withStubbedFetch((init) => {
+    // Like real fetch, an aborted request signal also breaks the body.
+    init.signal.addEventListener("abort", () => upstream.fail(init.signal.reason));
+    return new Response(upstream.body);
+  }, async (requests) => {
+    const deltas = await openChatStream({ feature: "test-long-stream", messages: [{ role: "user", content: "写长一点" }], maxTokens: 3000 });
+    const reading = (async () => {
+      let text = "";
+      for await (const event of deltas) text += event.text;
+      return text;
+    })();
+    // 20 s between pieces, 100 s in all: far past the 30 s wait for the headers.
+    for (const piece of ["一", "二", "三", "四", "五"]) {
+      await settle();
+      t.mock.timers.tick(20_000);
+      upstream.push(sseText(piece));
+    }
+    upstream.push("data: [DONE]\n\n");
+    upstream.close();
+    assert.equal(await reading, "一二三四五");
+    assert.equal(requests[0].init.signal.aborted, false);
+  });
+});
+
+test("a streamed reply that goes silent is cut off instead of hanging", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const upstream = controlledStream();
+  await withStubbedFetch(() => new Response(upstream.body), async () => {
+    const deltas = await openChatStream({ feature: "test-stalled-stream", messages: [{ role: "user", content: "hi" }], maxTokens: 50 });
+    upstream.push(sseText("开头"));
+    assert.deepEqual(await deltas.next(), { value: { type: "text", text: "开头" }, done: false });
+    const next = deltas.next();
+    await settle();
+    t.mock.timers.tick(30_000);
+    await assert.rejects(next, AiUnavailableError);
+    assert.equal(upstream.cancelled, true);
+  });
+});
+
+test("the caller's signal still aborts a stream that has started", async () => {
+  const upstream = controlledStream();
+  const caller = new AbortController();
+  await withStubbedFetch((init) => {
+    init.signal.addEventListener("abort", () => upstream.fail(init.signal.reason));
+    return new Response(upstream.body);
+  }, async () => {
+    const deltas = await openChatStream({ feature: "test-aborted-stream", messages: [{ role: "user", content: "hi" }], maxTokens: 50, signal: caller.signal });
+    upstream.push(sseText("开头"));
+    await deltas.next();
+    const next = deltas.next();
+    caller.abort();
+    await assert.rejects(next, { name: "AbortError" });
+  });
+});
+
+test("an error response is released, not left open", async () => {
+  const upstream = controlledStream();
+  await withStubbedFetch(() => new Response(upstream.body, { status: 503 }), async () => {
+    await assert.rejects(
+      openChatStream({ feature: "test-503", messages: [{ role: "user", content: "hi" }], maxTokens: 50 }),
+      AiUnavailableError,
+    );
+    assert.equal(upstream.cancelled, true);
+  });
 });
 
 test("single-shot JSON completions request JSON mode and reject empty replies", async () => {

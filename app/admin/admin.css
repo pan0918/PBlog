@@ -534,28 +534,6 @@ body:has(.admin-root) .effect-layer {
   text-overflow: ellipsis;
 }
 
-/* --- Back button (kept for pages that still use it) --- */
-.admin-back-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--admin-radius-sm);
-  background: var(--admin-bg-box);
-  color: var(--admin-text-primary);
-  border: 1px solid var(--admin-border);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.15s;
-}
-
-.admin-back-btn:hover {
-  background: var(--admin-bg-hover);
-}
-
 /* --- Page header --- */
 .admin-page-header {
   margin-bottom: 24px;
@@ -1184,6 +1162,74 @@ button.admin-chip {
   font-variant-numeric: tabular-nums;
 }
 
+/* Card grids (albums): three across, fewer on narrow screens. */
+.admin-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 1100px) {
+  .admin-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  .admin-card-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* --- Hand-sorted lists: number + move buttons --- */
+.admin-order {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.admin-order button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border: none;
+  border-radius: var(--admin-radius-sm);
+  background: transparent;
+  color: var(--admin-text-muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.admin-order button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.admin-order button:hover:not(:disabled) {
+  background: var(--admin-bg-hover);
+  color: var(--admin-text-primary);
+}
+
+.admin-order button:focus-visible {
+  outline: 2px solid var(--admin-ring);
+  outline-offset: 1px;
+}
+
+.admin-order button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.admin-order .admin-order-number {
+  min-width: 28px;
+  border: 1px solid var(--admin-border);
+  color: var(--admin-text-primary);
+  font-weight: 500;
+}
+
 /* --- Empty state --- */
 .admin-empty {
   padding: 48px 20px;
@@ -1251,7 +1297,6 @@ button.admin-chip {
 
 .dashboard-span-3 { grid-column: span 3; }
 .dashboard-span-4 { grid-column: span 4; }
-.dashboard-span-7 { grid-column: span 7; }
 
 .admin-list {
   display: flex;
@@ -1377,14 +1422,6 @@ a.admin-list-row:hover {
 .admin-list-sub {
   font-size: 12px;
   color: var(--admin-text-muted);
-}
-
-.admin-list-value {
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--admin-text-primary);
-  flex-shrink: 0;
 }
 
 .admin-progress {
@@ -2043,6 +2080,11 @@ a.admin-list-row:hover {
 }
 
 @media (max-width: 767px) {
+  /* Side-by-side form grids (set inline) stack on phones. */
+  .admin-stack-mobile {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
   .admin-sidebar {
     width: 272px !important;
     transform: translateX(-100%);

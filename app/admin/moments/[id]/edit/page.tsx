@@ -1,8 +1,6 @@
 "use client";
-import '../../../admin.css';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter, useParams } from 'next/navigation';
 import { useAdminToast } from '../../../components/useAdminToast';
 import ToastMessage from '../../../components/ToastMessage';
@@ -13,6 +11,8 @@ export default function EditMomentPage() {
   const id = params.id as string;
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
+  // Without the record there is nothing to edit, so the form isn't shown.
+  const [loadError, setLoadError] = useState('');
   const { toast, showToast } = useAdminToast();
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [form, setForm] = useState({
@@ -46,17 +46,17 @@ export default function EditMomentPage() {
             status: m.status || 'draft',
           });
         } else {
-          showToast('error', '说说不存在');
+          setLoadError('说说不存在');
         }
       } catch {
-        if (!controller.signal.aborted) showToast('error', '加载说说失败');
+        if (!controller.signal.aborted) setLoadError('加载说说失败');
       } finally {
         if (!controller.signal.aborted) setFetching(false);
       }
     };
     fetchMoment();
     return () => controller.abort();
-  }, [id, showToast]);
+  }, [id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,6 +87,10 @@ export default function EditMomentPage() {
     );
   }
 
+  if (loadError) {
+    return <div className="admin-card" style={{ color: 'var(--admin-danger)' }}>{loadError}</div>;
+  }
+
   return (
     <div>
       <ToastMessage toast={toast} />
@@ -111,7 +115,7 @@ export default function EditMomentPage() {
               />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+            <div className="admin-stack-mobile" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
               <div className="admin-form-group">
                 <label className="admin-form-label">心情</label>
                 <input

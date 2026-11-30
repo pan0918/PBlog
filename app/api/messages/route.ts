@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createPendingMessage, getApprovedMessages } from '../../../lib/db/messages';
+import { createPendingMessage } from '../../../lib/db/messages';
 import { validateMessageSubmission } from '../../../lib/messageWall';
 import { getClientIp } from '../../../lib/public-auth/request';
 import { consumePublicRateLimit, createPublicRateKey } from '../../../lib/public-auth/rate-limit';
@@ -12,22 +12,6 @@ const MESSAGE_RATE_WINDOWS = [
   { limit: 3, windowMs: 10 * 60 * 1000 },
   { limit: 10, windowMs: 60 * 60 * 1000 },
 ];
-
-export async function GET() {
-  try {
-    const messages = await getApprovedMessages();
-    const formatted = messages.map(m => ({
-      id: m.id,
-      content: m.content,
-      author: m.author?.trim() || '匿名',
-      colorIndex: Math.abs(hashCode(m.id)) % 10,
-      createdAt: m.created_at,
-    }));
-    return NextResponse.json({ messages: formatted });
-  } catch {
-    return NextResponse.json({ messages: [] });
-  }
-}
 
 export async function POST(request: NextRequest) {
   let rateCheck: Awaited<ReturnType<typeof consumePublicRateLimit>>;
@@ -71,14 +55,4 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: '留言提交失败，请稍后再试' }, { status: 500 });
   }
-}
-
-function hashCode(str: string): number {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash |= 0;
-  }
-  return hash;
 }

@@ -1,11 +1,11 @@
 "use client";
 import { Inbox } from 'lucide-react';
-import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
 import { loadAdminJson, peekAdminData } from '../components/adminData';
+import { OrderControls, useMoveItem } from '../components/SortOrder';
 import ToastMessage from '../components/ToastMessage';
 
 interface Song {
@@ -16,10 +16,12 @@ interface Song {
   pic: string;
   url: string;
   lrc: string;
-  sort_order: number;
   created_at: string;
   updated_at: string;
 }
+
+// No number to fill in: a new song is added at the end of the playlist.
+const EMPTY_FORM = { title: '', artist: '', album: '', pic: '', url: '', lrc: '' };
 
 export default function AdminSongsPage() {
   // A page opened before shows its last data at once while it refreshes.
@@ -28,8 +30,9 @@ export default function AdminSongsPage() {
   const { toast, showToast } = useAdminToast();
   const [page, setPage] = useState(1);
   const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState({ title: '', artist: '', album: '', pic: '', url: '', lrc: '', sort_order: 0 });
+  const [form, setForm] = useState(EMPTY_FORM);
   const PAGE_SIZE = 10;
 
   const fetchSongs = useCallback(async (signal?: AbortSignal) => {
@@ -50,8 +53,13 @@ export default function AdminSongsPage() {
     return () => controller.abort();
   }, [fetchSongs]);
 
+  const moveSong = useMoveItem('songs', setSongs, useCallback((message: string) => {
+    showToast('error', message);
+    fetchSongs();
+  }, [fetchSongs, showToast]));
+
   const resetForm = () => {
-    setForm({ title: '', artist: '', album: '', pic: '', url: '', lrc: '', sort_order: 0 });
+    setForm(EMPTY_FORM);
     setEditingId(null);
     setShowForm(false);
   };
@@ -64,17 +72,18 @@ export default function AdminSongsPage() {
       pic: song.pic || '',
       url: song.url,
       lrc: song.lrc || '',
-      sort_order: song.sort_order,
     });
     setEditingId(song.id);
     setShowForm(true);
   };
 
   const handleSubmit = async () => {
+    if (saving) return;
     if (!form.title.trim() || !form.artist.trim() || !form.url.trim()) {
       showToast('error', '歌名、歌手、音频地址不能为空');
       return;
     }
+    setSaving(true);
     try {
       const method = editingId ? 'PUT' : 'POST';
       const url = editingId ? `/api/admin/songs/${editingId}` : '/api/admin/songs';
@@ -94,6 +103,7 @@ export default function AdminSongsPage() {
     } catch {
       showToast('error', '操作失败');
     }
+    setSaving(false);
   };
 
   const handleDelete = async (id: string) => {
@@ -163,9 +173,10 @@ export default function AdminSongsPage() {
                 className="admin-input" placeholder="专辑名" />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px', color: 'var(--admin-text-secondary)' }}>排序</label>
-              <input type="number" value={form.sort_order} onChange={e => setForm({ ...form, sort_order: Number(e.target.value) })}
-                className="admin-input" placeholder="0" />
+              <span style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px', color: 'var(--admin-text-secondary)' }}>序号</span>
+              <p style={{ fontSize: '13px', lineHeight: '36px', color: 'var(--admin-text-muted)' }}>
+                {editingId ? '在列表里用箭头调整' : '自动编号，排在最后'}
+              </p>
             </div>
             <div style={{ gridColumn: '1 / -1' }}>
               <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px', color: 'var(--admin-text-secondary)' }}>封面图 URL</label>
@@ -184,7 +195,7 @@ export default function AdminSongsPage() {
             </div>
           </div>
           <div style={{ marginTop: '16px', display: 'flex', gap: '8px' }}>
-            <button onClick={handleSubmit} className="admin-btn admin-btn-primary">
+            <button onClick={handleSubmit} disabled={saving} className="admin-btn admin-btn-primary">
               {editingId ? '保存修改' : '添加歌曲'}
             </button>
             <button onClick={resetForm} className="admin-btn">取消</button>
@@ -202,7 +213,7 @@ export default function AdminSongsPage() {
         <table className="admin-table">
           <thead>
             <tr>
-              <th>排序</th>
+              <th>序号</th>
               <th>歌名</th>
               <th>歌手</th>
               <th>专辑</th>
@@ -210,9 +221,17 @@ export default function AdminSongsPage() {
             </tr>
           </thead>
           <tbody>
-            {displaySongs.map((song) => (
+            {displaySongs.map((song, i) => {
+              const index = (currentPage - 1) * PAGE_SIZE + i;
+              return (
               <tr key={song.id}>
-                <td>{song.sort_order}</td>
+                <td>
+                  <OrderControls
+                    index={index}
+                    total={songs.length}
+                    onMove={(to) => { moveSong(song.id, index, to); setPage(Math.floor(to / PAGE_SIZE) + 1); }}
+                  />
+                </td>
                 <td style={{ fontWeight: 600 }}>{song.title}</td>
                 <td>{song.artist}</td>
                 <td>{song.album || '-'}</td>
@@ -223,7 +242,8 @@ export default function AdminSongsPage() {
                   </div>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
         </div>

@@ -3,7 +3,10 @@ import { recordAiUsage } from '../db/ai-usage';
 import { estimateCostUsd, roughTokenCount, type TokenUsage } from './pricing';
 
 const DEEPSEEK_CHAT_URL = 'https://api.deepseek.com/chat/completions';
+/** Limits the wait for the response headers, and for a single-shot reply the whole answer. */
 const REQUEST_TIMEOUT_MS = 30_000;
+/** A started stream may run as long as it needs, but not go silent (keep-alives count) this long. */
+const STREAM_IDLE_TIMEOUT_MS = 30_000;
 
 export interface AiToolCall {
   id: string;
@@ -121,15 +124,30 @@ function toApiMessage(message: AiMessage) {
   return { role: message.role, content: message.content };
 }
 
+/**
+ * Like AbortSignal.timeout, except `clear()` lifts the limit. The fetch signal
+ * also governs reading the body, so a stream clears it once it has started.
+ * The caller's own signal keeps aborting the request either way.
+ */
+function startTimeout(ms: number, callerSignal?: AbortSignal) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')), ms);
+  return {
+    signal: callerSignal ? AbortSignal.any([callerSignal, controller.signal]) : controller.signal,
+    clear: () => clearTimeout(timer),
+  };
+}
+
+/** Resolves once the response headers arrive; call `stopTimeout` when done waiting on the body. */
 async function postToDeepSeek(request: AiRequest, stream: boolean) {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) throw new AiUnavailableError('DEEPSEEK_API_KEY is not set');
 
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const timeout = startTimeout(REQUEST_TIMEOUT_MS, request.signal);
   const response = await fetch(DEEPSEEK_CHAT_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    signal: request.signal ? AbortSignal.any([request.signal, timeout]) : timeout,
+    signal: timeout.signal,
     body: JSON.stringify({
       model: siteConfig.aiConfig.model,
       messages: request.messages.map(toApiMessage),
@@ -144,21 +162,32 @@ async function postToDeepSeek(request: AiRequest, stream: boolean) {
       } : {}),
       ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}),
     }),
+  }).catch((error: unknown) => {
+    timeout.clear();
+    throw error;
   });
   if (!response.ok) {
+    timeout.clear();
+    // Nothing reads the error body, so release the connection.
+    await response.body?.cancel().catch(() => {});
     throw new AiUnavailableError(`DeepSeek responded with HTTP ${response.status}`);
   }
-  return response;
+  return { response, stopTimeout: timeout.clear };
 }
 
 /** Single-shot completion. Returns the reply text. */
 export async function completeChat(request: AiRequest): Promise<string> {
   const startedAt = new Date();
-  const response = await postToDeepSeek(request, false);
-  const data = await response.json() as {
+  const { response, stopTimeout } = await postToDeepSeek(request, false);
+  let data: {
     choices?: Array<{ message?: { content?: unknown } }>;
     usage?: DeepSeekUsage;
   };
+  try {
+    data = await response.json();
+  } finally {
+    stopTimeout();
+  }
   if (data.usage) await recordUsage(request.feature, toTokenUsage(data.usage), startedAt);
 
   const content = data.choices?.[0]?.message?.content;
@@ -169,14 +198,31 @@ export async function completeChat(request: AiRequest): Promise<string> {
   return content;
 }
 
-/** Yields the `data:` payloads of a server-sent event stream, stopping at `[DONE]`. */
-export async function* readSseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+/** Reads the next chunk, failing if none arrives within `ms` (when given). */
+async function readWithin(reader: ReadableStreamDefaultReader<Uint8Array>, ms?: number) {
+  if (!ms) return reader.read();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const silence = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new AiUnavailableError(`DeepSeek sent nothing for ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([reader.read(), silence]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Yields the `data:` payloads of a server-sent event stream, stopping at `[DONE]`.
+ * With `idleTimeoutMs`, a stream that goes quiet that long throws instead of hanging.
+ */
+export async function* readSseData(body: ReadableStream<Uint8Array>, idleTimeoutMs?: number): AsyncGenerator<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
   try {
     while (true) {
-      const { value, done } = await reader.read();
+      const { value, done } = await readWithin(reader, idleTimeoutMs);
       if (done) return;
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n');
@@ -213,7 +259,10 @@ interface StreamChunk {
  */
 export async function openChatStream(request: AiRequest): Promise<AsyncGenerator<ChatStreamEvent>> {
   const startedAt = new Date();
-  const response = await postToDeepSeek(request, true);
+  const { response, stopTimeout } = await postToDeepSeek(request, true);
+  // A long reply can take more than REQUEST_TIMEOUT_MS; from here on only
+  // silence (or the caller's signal) ends it.
+  stopTimeout();
   const body = response.body;
   if (!body) throw new AiUnavailableError('DeepSeek returned no stream');
 
@@ -223,7 +272,7 @@ export async function openChatStream(request: AiRequest): Promise<AsyncGenerator
     // ones append to the arguments of the call with the same index.
     const calls = new Map<number, AiToolCall>();
     try {
-      for await (const data of readSseData(body)) {
+      for await (const data of readSseData(body, STREAM_IDLE_TIMEOUT_MS)) {
         let chunk: StreamChunk;
         try {
           chunk = JSON.parse(data);

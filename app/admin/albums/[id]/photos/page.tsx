@@ -1,6 +1,5 @@
 "use client";
 import { Inbox, Sparkles } from 'lucide-react';
-import '../../../admin.css';
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
@@ -8,6 +7,7 @@ import { useParams } from 'next/navigation';
 import { toBrowserSafeUrl } from '../../../../../lib/utils';
 import { useAdminToast } from '../../../components/useAdminToast';
 import ToastMessage from '../../../components/ToastMessage';
+import { OrderControls, useMoveItem } from '../../../components/SortOrder';
 
 interface Album {
   id: string;
@@ -21,13 +21,11 @@ interface Photo {
   thumbnail_url: string | null;
   title: string | null;
   description: string | null;
-  sort_order: number;
 }
 
 interface PhotoDraft {
   title: string;
   description: string;
-  sort_order: number;
 }
 
 interface PhotoCaption {
@@ -53,6 +51,7 @@ async function requestCaption(photoId: string, signal?: AbortSignal): Promise<Ph
 interface PhotoCardProps {
   photo: Photo;
   index: number;
+  total: number;
   isEditing: boolean;
   isSaving: boolean;
   isCaptioning: boolean;
@@ -63,11 +62,13 @@ interface PhotoCardProps {
   onCancelEdit: () => void;
   onSave: (photoId: string, draft: PhotoDraft) => Promise<void>;
   onDelete: (photoId: string) => Promise<void>;
+  onMove: (photoId: string, from: number, to: number) => void;
 }
 
 const PhotoCard = memo(function PhotoCard({
   photo,
   index,
+  total,
   isEditing,
   isSaving,
   isCaptioning,
@@ -77,23 +78,22 @@ const PhotoCard = memo(function PhotoCard({
   onCancelEdit,
   onSave,
   onDelete,
+  onMove,
 }: PhotoCardProps) {
   const [draft, setDraft] = useState<PhotoDraft>({
     title: photo.title || '',
     description: photo.description || '',
-    sort_order: photo.sort_order,
   });
 
   useEffect(() => {
     if (!suggestion) return;
-    setDraft(current => ({ ...current, title: suggestion.title, description: suggestion.description, sort_order: photo.sort_order }));
-  }, [suggestion, photo.sort_order]);
+    setDraft({ title: suggestion.title, description: suggestion.description });
+  }, [suggestion]);
 
   const beginEdit = () => {
     setDraft({
       title: photo.title || '',
       description: photo.description || '',
-      sort_order: photo.sort_order,
     });
     onStartEdit(photo.id);
   };
@@ -144,19 +144,6 @@ const PhotoCard = memo(function PhotoCard({
               style={{ height: 32, fontSize: 13 }}
             />
           </div>
-          <div className="admin-form-group" style={{ marginBottom: 8 }}>
-            <label className="admin-form-label" style={{ fontSize: 12 }}>排序</label>
-            <input
-              type="number"
-              value={draft.sort_order}
-              onChange={(event) => setDraft(current => ({
-                ...current,
-                sort_order: Number.parseInt(event.target.value, 10) || 0,
-              }))}
-              className="admin-input"
-              style={{ height: 32, fontSize: 13 }}
-            />
-          </div>
           <button
             type="button"
             onClick={() => onAiCaption(photo.id)}
@@ -190,7 +177,7 @@ const PhotoCard = memo(function PhotoCard({
             {photo.description || '(无描述)'}
           </p>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
-            <span style={{ fontSize: 12, color: 'var(--admin-text-muted)' }}>排序: {photo.sort_order}</span>
+            <OrderControls horizontal label="第几张" index={index} total={total} onMove={(to) => onMove(photo.id, index, to)} />
             <div style={{ display: 'flex', gap: 4 }}>
               <button onClick={() => onAiCaption(photo.id)} disabled={isCaptioning} className="admin-btn-text" style={{ fontSize: 12, padding: '0 6px' }}>
                 {isCaptioning ? '配文中…' : 'AI 配文'}
@@ -214,7 +201,8 @@ export default function AlbumPhotosPage() {
   const { toast, showToast } = useAdminToast();
   const [showAdd, setShowAdd] = useState(false);
   const [addLoading, setAddLoading] = useState(false);
-  const [form, setForm] = useState({ image_url: '', title: '', description: '', sort_order: 0 });
+  // No number to fill in: a new photo goes after the last one.
+  const [form, setForm] = useState({ image_url: '', title: '', description: '' });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [captioningId, setCaptioningId] = useState<string | null>(null);
@@ -269,7 +257,7 @@ export default function AlbumPhotosPage() {
       if (data.ok) {
         setPhotos(current => [...current, data.data]);
         showToast('success', '照片添加成功');
-        setForm({ image_url: '', title: '', description: '', sort_order: 0 });
+        setForm({ image_url: '', title: '', description: '' });
         setShowAdd(false);
       } else {
         showToast('error', data.message || '添加失败');
@@ -360,8 +348,7 @@ export default function AlbumPhotosPage() {
             method: 'PUT',
             signal: controller.signal,
             headers: { 'Content-Type': 'application/json' },
-            // sort_order goes along because the update schema would otherwise reset it to its default.
-            body: JSON.stringify({ title: caption.title, description: caption.description, sort_order: photo.sort_order }),
+            body: JSON.stringify({ title: caption.title, description: caption.description }),
           });
           const data = await response.json();
           if (!data.ok) throw new Error(data.message);
@@ -384,6 +371,19 @@ export default function AlbumPhotosPage() {
       showToast('success', `${targets.length} 张照片都配好了`);
     }
   };
+
+  const reloadPhotos = useCallback(async () => {
+    try {
+      const response = await fetch(`/api/admin/albums/${albumId}/photos`);
+      const data = await response.json();
+      if (data.ok) setPhotos(data.data || []);
+    } catch {}
+  }, [albumId]);
+
+  const handleMove = useMoveItem('photos', setPhotos, useCallback((message: string) => {
+    showToast('error', message);
+    void reloadPhotos();
+  }, [reloadPhotos, showToast]));
 
   const handleStartEdit = useCallback((photoId: string) => setEditingId(photoId), []);
   const handleCancelEdit = useCallback(() => setEditingId(null), []);
@@ -434,10 +434,6 @@ export default function AlbumPhotosPage() {
                 <label className="admin-form-label">描述</label>
                 <input type="text" value={form.description} onChange={(event) => setForm(current => ({ ...current, description: event.target.value }))} className="admin-input" />
               </div>
-              <div className="admin-form-group">
-                <label className="admin-form-label">排序</label>
-                <input type="number" value={form.sort_order} onChange={(event) => setForm(current => ({ ...current, sort_order: Number.parseInt(event.target.value, 10) || 0 }))} className="admin-input" />
-              </div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
               <button type="button" onClick={() => setShowAdd(false)} className="admin-btn admin-btn-default">取消</button>
@@ -458,6 +454,7 @@ export default function AlbumPhotosPage() {
               key={photo.id}
               photo={photo}
               index={index}
+              total={photos.length}
               isEditing={editingId === photo.id}
               isSaving={savingId === photo.id}
               isCaptioning={captioningId === photo.id}
@@ -467,6 +464,7 @@ export default function AlbumPhotosPage() {
               onCancelEdit={handleCancelEdit}
               onSave={handleSaveEdit}
               onDelete={handleDelete}
+              onMove={handleMove}
             />
           ))}
         </div>

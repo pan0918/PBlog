@@ -1,6 +1,6 @@
 "use client";
 
-import React, {
+import {
   createContext,
   useContext,
   useState,
@@ -16,6 +16,7 @@ import { isTimeInRanges } from "../lib/music-seeking";
 import {
   getActiveLyricIndex,
   getNextLyricDelayMs,
+  parseLrc,
 } from "../lib/music-lyrics";
 
 // ---------------------------------------------------------------------------
@@ -30,8 +31,6 @@ export interface Song {
   pic: string;
   url: string;
   lrc: string;
-  lyric?: string;
-  lyrics?: LyricLine[];
 }
 
 export interface LyricLine {
@@ -46,7 +45,6 @@ interface MusicContextValue {
   currentIndex: number;
   currentSong: Song;
   isPlaying: boolean;
-  isLoading: boolean;
   volume: number;
   isMuted: boolean;
   playMode: PlayMode;
@@ -64,30 +62,6 @@ interface MusicContextValue {
 
 const FALLBACK_SONGS: Song[] = [];
 
-function parseLrc(lrc: string): LyricLine[] {
-  const lines = lrc.split("\n");
-  const result: LyricLine[] = [];
-
-  for (const line of lines) {
-    const match = line.match(/\[(\d{2}):(\d{2})\.(\d{2,3})\]/);
-    if (match) {
-      const minutes = parseInt(match[1], 10);
-      const seconds = parseInt(match[2], 10);
-      const ms = parseInt(match[3], 10);
-      const time =
-        minutes * 60 + seconds + ms / (match[3].length === 3 ? 1000 : 100);
-      const text = line
-        .replace(/\[\d{2}:\d{2}\.\d{2,3}\]/g, "")
-        .trim();
-      if (text) {
-        result.push({ time, text });
-      }
-    }
-  }
-
-  return result;
-}
-
 const MusicContext = createContext<MusicContextValue | null>(null);
 
 export function MusicProvider({ children }: { children: ReactNode }) {
@@ -99,7 +73,6 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
   const [volume, setVolumeState] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
   const [playMode, setPlayMode] = useState<PlayMode>("loop");
@@ -119,16 +92,16 @@ export function MusicProvider({ children }: { children: ReactNode }) {
           setSongs(data);
         }
       })
-      .catch(() => {})
-      .finally(() => {
-        if (!controller.signal.aborted) setIsLoading(false);
-      });
+      .catch(() => {});
 
     return () => controller.abort();
   }, []);
 
   useEffect(() => {
-    if (currentSong) setParsedLyrics(parseLrc(currentSong.lrc));
+    if (!currentSong) return;
+    // The sidebar lyric follows the timeline, so unsynced lyrics show nothing there.
+    const lyrics = parseLrc(currentSong.lrc);
+    setParsedLyrics(lyrics.synced ? lyrics.lines : []);
   }, [currentSong]);
 
   const lastLyricRef = useRef("");
@@ -159,6 +132,15 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const switchSong = useCallback((nextIndex: number, shouldPlay: boolean) => {
     if (nextIndex < 0 || nextIndex >= songs.length) return;
 
+    // The same song again (a one-song playlist): the index would not change and
+    // no canplay would follow, so restart the current audio directly.
+    if (nextIndex === currentIndex) {
+      const audio = audioRef.current;
+      if (audio) audio.currentTime = 0;
+      if (shouldPlay) requestPlayback();
+      return;
+    }
+
     audioRef.current?.pause();
     if (shouldPlay) {
       requestPlayback(true);
@@ -167,7 +149,13 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       setIsPlaying(false);
     }
     setCurrentIndex(nextIndex);
-  }, [requestPlayback, songs.length]);
+  }, [currentIndex, requestPlayback, songs.length]);
+
+  // Random mode never picks the current song again unless it is the only one.
+  const randomIndex = useCallback(() => {
+    if (songs.length <= 1) return currentIndex;
+    return (currentIndex + 1 + Math.floor(Math.random() * (songs.length - 1))) % songs.length;
+  }, [currentIndex, songs.length]);
 
   useEffect(() => {
     if (!currentSong) return;
@@ -284,20 +272,16 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       currentLyric: nextLyric,
     });
     syncLyricTimeline();
-    setIsLoading(false);
 
     if (pendingPlayRef.current) requestPlayback();
   }, [lyricAt, requestPlayback, syncLyricTimeline]);
 
   const handleCanPlay = useCallback(() => {
-    setIsLoading(false);
-
     if (pendingSeekRef.current !== null) {
       retryPendingSeek();
       if (pendingSeekRef.current !== null) {
         const audio = audioRef.current;
         if (audio) audio.preload = "auto";
-        setIsLoading(true);
       }
       return;
     }
@@ -309,7 +293,6 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const handleSeeked = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    setIsLoading(false);
 
     const target = pendingSeekRef.current;
     if (target === null || Math.abs(audio.currentTime - target) > 0.75) return;
@@ -320,14 +303,12 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
   const handlePlaying = useCallback(() => {
     pendingPlayRef.current = false;
-    setIsLoading(false);
     setIsPlaying(true);
     syncLyricTimeline();
   }, [syncLyricTimeline]);
 
   const handleAudioError = useCallback(() => {
     pendingPlayRef.current = false;
-    setIsLoading(false);
     setIsPlaying(false);
   }, []);
 
@@ -337,11 +318,11 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       audio.currentTime = 0;
       requestPlayback();
     } else if (playMode === "random") {
-      switchSong(Math.floor(Math.random() * songs.length), true);
+      switchSong(randomIndex(), true);
     } else {
       switchSong((currentIndex + 1) % songs.length, true);
     }
-  }, [currentIndex, playMode, requestPlayback, switchSong, songs.length]);
+  }, [currentIndex, playMode, randomIndex, requestPlayback, switchSong, songs.length]);
 
   const togglePlay = useCallback(() => {
     const audio = audioRef.current;
@@ -363,11 +344,11 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         requestPlayback();
       }
     } else if (playMode === 'random') {
-      switchSong(Math.floor(Math.random() * songs.length), isPlaying);
+      switchSong(randomIndex(), isPlaying);
     } else {
       switchSong((currentIndex + 1) % songs.length, isPlaying);
     }
-  }, [currentIndex, isPlaying, playMode, requestPlayback, songs.length, switchSong]);
+  }, [currentIndex, isPlaying, playMode, randomIndex, requestPlayback, songs.length, switchSong]);
 
   const prevSong = useCallback(() => {
     if (playMode === 'single') {
@@ -377,11 +358,11 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         requestPlayback();
       }
     } else if (playMode === 'random') {
-      switchSong(Math.floor(Math.random() * songs.length), isPlaying);
+      switchSong(randomIndex(), isPlaying);
     } else {
       switchSong((currentIndex - 1 + songs.length) % songs.length, isPlaying);
     }
-  }, [currentIndex, isPlaying, playMode, requestPlayback, songs.length, switchSong]);
+  }, [currentIndex, isPlaying, playMode, randomIndex, requestPlayback, songs.length, switchSong]);
 
   const seekToSeconds = useCallback((requestedSeconds: number) => {
     const audio = audioRef.current;
@@ -405,7 +386,6 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     if (!canSeekImmediately) {
       pendingPlayRef.current = true;
       setIsPlaying(true);
-      setIsLoading(true);
       audio.pause();
       audio.preload = "auto";
       audio.load();
@@ -454,7 +434,6 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     currentIndex,
     currentSong,
     isPlaying,
-    isLoading,
     volume,
     isMuted,
     playMode,
@@ -473,7 +452,6 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     currentIndex,
     currentSong,
     isPlaying,
-    isLoading,
     volume,
     isMuted,
     playMode,
@@ -501,10 +479,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
           onLoadedMetadata={handleDurationChange}
           onDurationChange={handleDurationChange}
           onProgress={retryPendingSeek}
-          onSeeking={() => setIsLoading(true)}
           onSeeked={handleSeeked}
           onPause={clearLyricSyncTimer}
-          onWaiting={() => setIsLoading(true)}
           onCanPlay={handleCanPlay}
           onPlaying={handlePlaying}
           onError={handleAudioError}

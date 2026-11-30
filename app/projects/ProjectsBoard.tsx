@@ -2,7 +2,7 @@
 import { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 
-interface Project { id: string; name: string; description: string; icon: string; githubUrl: string; tags: string[]; stars?: string; }
+interface Project { id: string; name: string; description: string; icon: string; url: string; tags: string[]; stars?: string; }
 
 export default function ProjectsBoard({ projects }: { projects: Project[] }) {
   const [query, setQuery] = useState('');
@@ -38,9 +38,8 @@ export default function ProjectsBoard({ projects }: { projects: Project[] }) {
         {filtered.length > 0 ? filtered.map((project, i) => (
           <motion.a
             key={project.id}
-            href={project.githubUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+            // A project without any URL stays a plain card instead of a link to nowhere.
+            {...(project.url ? { href: project.url, target: '_blank', rel: 'noopener noreferrer' } : {})}
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.05 }}

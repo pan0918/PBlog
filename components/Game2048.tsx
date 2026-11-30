@@ -136,7 +136,6 @@ export default function Game2048() {
   const [gameOver, setGameOver] = useState(false);
   const [won, setWon] = useState(false);
   const [keepPlaying, setKeepPlaying] = useState(false);
-  const isMoving = useRef(false);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   // Load best score from localStorage
@@ -160,10 +159,13 @@ export default function Game2048() {
     setScore(0);
     setGameOver(false);
     setWon(false);
+    setKeepPlaying(false);
   }, []);
 
+  // After "Keep Going" the 2048 tile stays on the board, so stop announcing the win.
   const continueGame = useCallback(() => {
     setWon(false);
+    setKeepPlaying(true);
   }, []);
 
   const move = useCallback(
@@ -182,18 +184,21 @@ export default function Game2048() {
           return newScore;
         });
 
-        if (hasWon(newGrid) && !won) setWon(true);
+        if (hasWon(newGrid) && !won && !keepPlaying) setWon(true);
         if (hasMovesAvailable(newGrid)) setGameOver(true);
 
         return newGrid;
       });
     },
-    [gameOver, won, saveBest]
+    [gameOver, won, keepPlaying, saveBest]
   );
 
   // Keyboard
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Leave arrow keys alone while the visitor is typing elsewhere (cat chat, comments).
+      const target = e.target as HTMLElement | null;
+      if (target?.isContentEditable || target?.closest("input, textarea, select")) return;
       switch (e.key) {
         case "ArrowLeft":  move("left");  e.preventDefault(); break;
         case "ArrowRight": move("right"); e.preventDefault(); break;
@@ -287,25 +292,6 @@ export default function Game2048() {
             </div>
           </div>
         )}
-      </div>
-
-      {/* Mobile direction buttons */}
-      <div className="grid grid-cols-3 gap-1 mt-3 w-28 mx-auto md:hidden">
-        <div />
-        <button onClick={() => move("up")} className="p-2 rounded-lg bg-slate-200/60 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 active:bg-slate-300 dark:active:bg-slate-600 transition-colors">
-          <svg className="w-4 h-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg>
-        </button>
-        <div />
-        <button onClick={() => move("left")} className="p-2 rounded-lg bg-slate-200/60 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 active:bg-slate-300 dark:active:bg-slate-600 transition-colors">
-          <svg className="w-4 h-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
-        </button>
-        <button onClick={() => move("down")} className="p-2 rounded-lg bg-slate-200/60 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 active:bg-slate-300 dark:active:bg-slate-600 transition-colors">
-          <svg className="w-4 h-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-        </button>
-        <button onClick={() => move("right")} className="p-2 rounded-lg bg-slate-200/60 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 active:bg-slate-300 dark:active:bg-slate-600 transition-colors">
-          <svg className="w-4 h-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-        </button>
-        <div />
       </div>
     </div>
   );

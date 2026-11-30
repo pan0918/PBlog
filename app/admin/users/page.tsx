@@ -62,6 +62,11 @@ export default function AdminUsersPage() {
     return () => controller.abort();
   }, [fetchUsers]);
 
+  // Moderating the last row of the last page can leave that page empty.
+  useEffect(() => {
+    if (data && data.items.length === 0 && page > 1) setPage(Math.max(1, Math.ceil(data.total / pageSize)));
+  }, [data, page, pageSize]);
+
   async function moderate(id: string, nextStatus: AdminPublicUser['status']) {
     let mutedUntil: string | null = null;
     if (nextStatus === 'muted') {

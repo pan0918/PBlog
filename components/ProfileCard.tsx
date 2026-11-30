@@ -20,9 +20,14 @@ export default function ProfileCard({ postCount, momentCount, photoCount, showSt
   const { showToast } = useToast();
   const panelClass = surfaceTone === 'slate' ? 'soft-glass-panel-slate' : 'soft-glass-panel';
 
-  const copyToClipboard = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
-    showToast(`${label}已复制到剪贴板: ${text}`, 'success');
+  const copyToClipboard = async (text: string, label: string) => {
+    try {
+      // navigator.clipboard is missing outside secure contexts; that throws here too.
+      await navigator.clipboard.writeText(text);
+      showToast(`${label}已复制到剪贴板: ${text}`, 'success');
+    } catch {
+      showToast(`复制失败，请手动复制${label}: ${text}`, 'error');
+    }
   };
 
   return (

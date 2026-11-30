@@ -1,11 +1,10 @@
 "use client";
-import '../../admin.css';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAdminToast } from '../../components/useAdminToast';
 import ToastMessage from '../../components/ToastMessage';
+import { generateSlug } from '../../../../lib/admin/slug';
 
 export default function NewProjectPage() {
   const router = useRouter();
@@ -20,12 +19,7 @@ export default function NewProjectPage() {
     project_url: '',
     github_url: '',
     status: 'draft',
-    sort_order: 0,
   });
-
-  const generateSlug = (title: string) => {
-    return title.toLowerCase().replace(/[^a-z0-9一-龥]+/g, '-').replace(/^-+|-+$/g, '');
-  };
 
   const handleTitleChange = (value: string) => {
     setForm((prev) => ({
@@ -43,6 +37,7 @@ export default function NewProjectPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     try {
       const res = await fetch('/api/admin/projects', {
@@ -53,15 +48,15 @@ export default function NewProjectPage() {
       const data = await res.json();
       if (data.ok) {
         showToast('success', '项目创建成功');
+        // Stay disabled until the redirect, so a second click can't create a copy.
         redirectTimerRef.current = setTimeout(() => router.push('/admin/projects'), 1000);
-      } else {
-        showToast('error', data.message || '创建失败');
+        return;
       }
+      showToast('error', data.message || '创建失败');
     } catch {
       showToast('error', '创建失败');
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   };
 
   return (
@@ -120,8 +115,8 @@ export default function NewProjectPage() {
               </div>
             </div>
             <div className="admin-form-group">
-              <label className="admin-form-label">排序</label>
-              <input type="number" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: parseInt(e.target.value) || 0 })} className="admin-input" />
+              <span className="admin-form-label">序号</span>
+              <p style={{ fontSize: '13px', lineHeight: '36px', color: 'var(--admin-text-muted)' }}>自动编号，排在最后</p>
             </div>
           </div>
 

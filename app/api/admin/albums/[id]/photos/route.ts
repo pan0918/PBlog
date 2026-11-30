@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { requireAdmin, success, error, readBody } from '../../../../../../lib/admin/api-helpers';
 import { createPhotoSchema } from '../../../../../../lib/admin/validators';
-import { getPhotosByAlbumId } from '../../../../../../lib/db/photos';
+import { getAdminPhotos } from '../../../../../../lib/db/photos';
 import { revalidateAfterPhoto } from '../../../../../../lib/admin/revalidate';
 import { createOptimizedPhoto } from '../../../../../../lib/photos/create-optimized-photo';
 
@@ -12,7 +12,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const { error: authErr } = await requireAdmin();
   if (authErr) return authErr;
   const { id } = await params;
-  return success(await getPhotosByAlbumId(id));
+  return success(await getAdminPhotos(id));
 }
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {

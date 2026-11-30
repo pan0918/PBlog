@@ -34,12 +34,17 @@ import {
   parseReverseGeocodeResponse,
   type CitySearchResult,
   type LocationSource,
+  type OpenMeteoResponse,
   type WeatherIconKind,
   type WeatherLocation,
   type WeatherViewModel,
 } from "../lib/weather";
 
 const SAVED_LOCATION_KEY = "pblog:weather-location";
+const WEATHER_CACHE_KEY = "pblog:weather-cache";
+// Weather barely changes within a visit, so pages share one result per tab.
+const WEATHER_CACHE_MS = 15 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 8000;
 
 const locationSourceLabels: Record<LocationSource, string> = {
   gps: "精确定位",
@@ -78,7 +83,8 @@ function getDeviceCoordinates(): Promise<{ latitude: number; longitude: number }
         longitude: coords.longitude,
       }),
       () => finish(null),
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 },
+      // A city-level fix is enough for weather; reuse a recent one instead of waking the GPS.
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 30 * 60 * 1000 },
     );
   });
 }
@@ -100,14 +106,63 @@ function readSavedLocation(): WeatherLocation | null {
   return null;
 }
 
+function readCachedWeather(): WeatherViewModel | null {
+  try {
+    const cached = JSON.parse(sessionStorage.getItem(WEATHER_CACHE_KEY) || "null") as {
+      savedAt: number;
+      savedLocation: string | null;
+      weather: WeatherViewModel;
+    } | null;
+    // A city picked in another tab makes the cached result stale.
+    if (
+      cached
+      && Date.now() - cached.savedAt < WEATHER_CACHE_MS
+      && cached.savedLocation === localStorage.getItem(SAVED_LOCATION_KEY)
+    ) {
+      return cached.weather;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function writeCachedWeather(weather: WeatherViewModel) {
+  try {
+    sessionStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({
+      savedAt: Date.now(),
+      savedLocation: localStorage.getItem(SAVED_LOCATION_KEY),
+      weather,
+    }));
+  } catch {}
+}
+
+// A request that hangs is given up after a while so the caller falls back as
+// usual; unmounting still cancels it through the parent signal.
+async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal.addEventListener("abort", abort);
+  const timeoutId = window.setTimeout(abort, REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error("Request failed");
+    return await response.json() as T;
+  } finally {
+    window.clearTimeout(timeoutId);
+    signal.removeEventListener("abort", abort);
+  }
+}
+
 async function fetchReverseLocation(
   source: "gps" | "ip",
   signal: AbortSignal,
   coordinates?: { latitude: number; longitude: number },
 ): Promise<WeatherLocation> {
-  const response = await fetch(buildReverseGeocodeUrl(coordinates), { signal });
-  if (!response.ok) throw new Error("Location request failed");
-  return parseReverseGeocodeResponse(await response.json(), source);
+  return parseReverseGeocodeResponse(
+    await fetchJson<Record<string, unknown>>(buildReverseGeocodeUrl(coordinates), signal),
+    source,
+  );
 }
 
 async function resolveAutomaticLocation(signal: AbortSignal): Promise<WeatherLocation> {
@@ -190,12 +245,12 @@ export default function WeatherCard() {
         const location = readSavedLocation() || await resolveAutomaticLocation(controller.signal);
         if (cancelled) return;
 
-        const response = await fetch(buildWeatherUrl(location), { signal: controller.signal });
-        if (!response.ok) throw new Error("Weather request failed");
-        const data = await response.json();
+        const data = await fetchJson<OpenMeteoResponse>(buildWeatherUrl(location), controller.signal);
         if (cancelled) return;
 
-        setWeather(normalizeWeatherResponse(data, location));
+        const nextWeather = normalizeWeatherResponse(data, location);
+        setWeather(nextWeather);
+        writeCachedWeather(nextWeather);
       } catch {
         if (cancelled || controller.signal.aborted) return;
       } finally {
@@ -203,7 +258,13 @@ export default function WeatherCard() {
       }
     }
 
-    fetchWeather();
+    const cached = readCachedWeather();
+    if (cached) {
+      setWeather(cached);
+      setLoading(false);
+    } else {
+      fetchWeather();
+    }
     return () => {
       cancelled = true;
       controller.abort();
@@ -240,6 +301,7 @@ export default function WeatherCard() {
   }
 
   function selectManualLocation(location: WeatherLocation) {
+    sessionStorage.removeItem(WEATHER_CACHE_KEY);
     localStorage.setItem(SAVED_LOCATION_KEY, JSON.stringify(location));
     setPickerOpen(false);
     setCityQuery("");
@@ -248,6 +310,7 @@ export default function WeatherCard() {
   }
 
   function restoreAutomaticLocation() {
+    sessionStorage.removeItem(WEATHER_CACHE_KEY);
     localStorage.removeItem(SAVED_LOCATION_KEY);
     setPickerOpen(false);
     setCityQuery("");

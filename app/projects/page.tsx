@@ -10,7 +10,7 @@ export default async function ProjectsPage() {
     name: p.title,
     description: p.description || '',
     icon: '📁',
-    githubUrl: p.github_url || '',
+    url: p.github_url || p.project_url || '',
     tags: [],
     stars: '',
   }));

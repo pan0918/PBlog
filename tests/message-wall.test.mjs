@@ -27,7 +27,8 @@ test("approved messages use the complete submission-time ordered dataset", async
   assert.doesNotMatch(page, /getApprovedMessages\(10\)/);
   assert.doesNotMatch(route, /getApprovedMessages\(100\)/);
   assert.match(page, /createdAt:\s*m\.created_at/);
-  assert.match(route, /createdAt:\s*m\.created_at/);
+  // The wall renders on the server; the API only takes new messages.
+  assert.doesNotMatch(route, /export async function GET/);
   assert.doesNotMatch(page, /approved_at\s*\|\|/);
   assert.doesNotMatch(route, /approved_at\s*\|\|/);
   assert.doesNotMatch(wall, /slice\(0,\s*10\)/);

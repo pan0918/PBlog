@@ -1,5 +1,4 @@
 "use client";
-import '../../../admin.css';
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
@@ -12,6 +11,8 @@ export default function EditFriendPage() {
   const id = params.id as string;
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
+  // Without the record there is nothing to edit, so the form isn't shown.
+  const [loadError, setLoadError] = useState('');
   const { toast, showToast } = useAdminToast();
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [form, setForm] = useState({
@@ -20,7 +21,6 @@ export default function EditFriendPage() {
     avatar_url: '',
     description: '',
     site_title: '',
-    sort_order: 0,
   });
 
   useEffect(() => {
@@ -41,23 +41,22 @@ export default function EditFriendPage() {
           setForm({
             name: f.name || '',
             url: f.url || '',
-            avatar_url: f.avatar_url || f.avatar || '',
+            avatar_url: f.avatar_url || '',
             description: f.description || '',
             site_title: f.site_title || '',
-            sort_order: f.sort_order || 0,
           });
         } else {
-          showToast('error', '友链不存在');
+          setLoadError('友链不存在');
         }
       } catch {
-        if (!controller.signal.aborted) showToast('error', '加载友链失败');
+        if (!controller.signal.aborted) setLoadError('加载友链失败');
       } finally {
         if (!controller.signal.aborted) setFetching(false);
       }
     };
     fetchFriend();
     return () => controller.abort();
-  }, [id, showToast]);
+  }, [id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,6 +87,10 @@ export default function EditFriendPage() {
         <div className="admin-spinner" /> 加载中...
       </div>
     );
+  }
+
+  if (loadError) {
+    return <div className="admin-card" style={{ color: 'var(--admin-danger)' }}>{loadError}</div>;
   }
 
   return (
@@ -123,8 +126,8 @@ export default function EditFriendPage() {
           <textarea className="admin-input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} style={{ resize: 'none' }} />
         </div>
         <div className="admin-form-group">
-          <label className="admin-form-label">排序</label>
-          <input type="number" className="admin-input" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: parseInt(e.target.value) || 0 })} />
+          <span className="admin-form-label">序号</span>
+          <p style={{ fontSize: '13px', lineHeight: '36px', color: 'var(--admin-text-muted)' }}>在列表里用箭头调整</p>
         </div>
         <button type="submit" disabled={loading} className="admin-btn admin-btn-primary" style={{ width: '100%', marginTop: '8px' }}>
           {loading ? '更新中...' : '更新友链'}

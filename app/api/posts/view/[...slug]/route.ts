@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getPublishedPostBySlug, incrementViewCount } from '@/lib/db/posts';
+import { incrementViewCount } from '@/lib/db/posts';
 
 export async function POST(
   _request: NextRequest,
@@ -7,15 +7,11 @@ export async function POST(
 ) {
   try {
     const { slug: slugParts } = await params;
-    const slug = slugParts.join('/');
-    const post = await getPublishedPostBySlug(slug);
-    if (!post) {
+    const viewCount = await incrementViewCount(slugParts.join('/'));
+    if (viewCount === null) {
       return NextResponse.json({ ok: false, message: 'Post not found' }, { status: 404 });
     }
-
-    await incrementViewCount(post.id);
-
-    return NextResponse.json({ ok: true, viewCount: post.view_count + 1 });
+    return NextResponse.json({ ok: true, viewCount });
   } catch {
     return NextResponse.json({ ok: false, message: 'Failed to update view count' }, { status: 500 });
   }

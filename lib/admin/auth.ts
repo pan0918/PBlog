@@ -25,9 +25,8 @@ export async function signAdminToken(payload: AdminJwtPayload): Promise<string> 
 export async function verifyAdminToken(token: string): Promise<AdminJwtPayload | null> {
   try {
     const { payload } = await jwtVerify(token, getJwtSecret());
-    const isCurrentAdminToken = payload.iss === ISSUER && payload.aud === AUDIENCE;
-    const isLegacyAdminToken = payload.iss === undefined && payload.aud === undefined && payload.sessionVersion === undefined;
-    if (!isCurrentAdminToken && !isLegacyAdminToken) return null;
+    // Only tokens minted for the admin; the public-user token shares the secret.
+    if (payload.iss !== ISSUER || payload.aud !== AUDIENCE) return null;
     if (typeof payload.sub !== 'string' || typeof payload.username !== 'string') {
       return null;
     }

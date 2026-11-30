@@ -55,6 +55,9 @@ function WaveCanvas() {
     const frameInterval = 1000 / fps;
     const palette = isDark ? WAVE_COLORS.dark : WAVE_COLORS.light;
     let lastFrameTime: number | null = null;
+    // Measured on mount and resize, not on every frame.
+    let width = 0;
+    let height = 0;
 
     const drawLayer = (
       w: number,
@@ -83,9 +86,8 @@ function WaveCanvas() {
     };
 
     const draw = () => {
-      const rect = canvas.getBoundingClientRect();
-      const w = rect.width;
-      const h = rect.height;
+      const w = width;
+      const h = height;
       ctx.clearRect(0, 0, w, h);
 
       const haze = ctx.createLinearGradient(0, 0, 0, h);
@@ -106,6 +108,9 @@ function WaveCanvas() {
       canvas.width = Math.floor(window.innerWidth * dpr);
       canvas.height = Math.floor(WAVE_HEIGHT * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const rect = canvas.getBoundingClientRect();
+      width = rect.width;
+      height = rect.height;
       draw();
     };
 

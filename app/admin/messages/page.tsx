@@ -1,9 +1,7 @@
 "use client";
 import { Inbox } from 'lucide-react';
-import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
 import { loadAdminJson, peekAdminData } from '../components/adminData';
@@ -16,6 +14,9 @@ interface Message {
   status: string;
   created_at: string;
 }
+
+/** Each status has its own endpoint; 垃圾 must not fall through to 拒绝. */
+const STATUS_ACTIONS = { approved: 'approve', rejected: 'reject', spam: 'spam' } as const;
 
 export default function AdminMessagesPage() {
   // A page opened before shows its last data at once while it refreshes.
@@ -44,9 +45,9 @@ export default function AdminMessagesPage() {
     return () => controller.abort();
   }, [fetchMessages]);
 
-  const handleStatus = async (id: number, status: string) => {
+  const handleStatus = async (id: number, status: 'approved' | 'rejected' | 'spam') => {
     try {
-      const action = status === 'approved' ? 'approve' : 'reject';
+      const action = STATUS_ACTIONS[status];
       const res = await fetch(`/api/admin/messages/${id}/${action}`, {
         method: 'PATCH',
       });

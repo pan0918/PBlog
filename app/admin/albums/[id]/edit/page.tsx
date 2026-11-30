@@ -1,8 +1,6 @@
 "use client";
-import '../../../admin.css';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter, useParams } from 'next/navigation';
 import { useAdminToast } from '../../../components/useAdminToast';
 import ToastMessage from '../../../components/ToastMessage';
@@ -13,6 +11,8 @@ export default function EditAlbumPage() {
   const id = params.id as string;
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
+  // Without the record there is nothing to edit, so the form isn't shown.
+  const [loadError, setLoadError] = useState('');
   const { toast, showToast } = useAdminToast();
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [form, setForm] = useState({
@@ -22,7 +22,6 @@ export default function EditAlbumPage() {
     cover_url: '',
     location: '',
     status: 'draft',
-    sort_order: 0,
   });
 
   useEffect(() => {
@@ -47,20 +46,19 @@ export default function EditAlbumPage() {
             cover_url: a.cover_url || '',
             location: a.location || '',
             status: a.status || 'draft',
-            sort_order: a.sort_order || 0,
           });
         } else {
-          showToast('error', '相册不存在');
+          setLoadError('相册不存在');
         }
       } catch {
-        if (!controller.signal.aborted) showToast('error', '加载相册失败');
+        if (!controller.signal.aborted) setLoadError('加载相册失败');
       } finally {
         if (!controller.signal.aborted) setFetching(false);
       }
     };
     fetchAlbum();
     return () => controller.abort();
-  }, [id, showToast]);
+  }, [id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,6 +87,10 @@ export default function EditAlbumPage() {
     return (
       <div className="admin-loading"><div className="admin-spinner" /> 加载中...</div>
     );
+  }
+
+  if (loadError) {
+    return <div className="admin-card" style={{ color: 'var(--admin-danger)' }}>{loadError}</div>;
   }
 
   return (
@@ -140,8 +142,8 @@ export default function EditAlbumPage() {
               </div>
             </div>
             <div className="admin-form-group">
-              <label className="admin-form-label">排序</label>
-              <input type="number" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: parseInt(e.target.value) || 0 })} className="admin-input" />
+              <span className="admin-form-label">序号</span>
+              <p style={{ fontSize: '13px', lineHeight: '36px', color: 'var(--admin-text-muted)' }}>在列表里用箭头调整</p>
             </div>
           </div>
 

@@ -1,13 +1,12 @@
 "use client";
 import { Inbox } from 'lucide-react';
-import '../admin.css';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Pagination from '../components/Pagination';
 import { useAdminToast } from '../components/useAdminToast';
 import { loadAdminJson, peekAdminData } from '../components/adminData';
+import { OrderControls, useMoveItem } from '../components/SortOrder';
 import ToastMessage from '../components/ToastMessage';
 
 interface Project {
@@ -16,7 +15,6 @@ interface Project {
   slug: string;
   description: string;
   status: string;
-  sort_order: number;
   github_url: string;
 }
 
@@ -46,6 +44,11 @@ export default function AdminProjectsPage() {
     fetchProjects(controller.signal);
     return () => controller.abort();
   }, [fetchProjects]);
+
+  const moveProject = useMoveItem('projects', setProjects, useCallback((message: string) => {
+    showToast('error', message);
+    fetchProjects();
+  }, [fetchProjects, showToast]));
 
   const handleDelete = async (id: number, title: string) => {
     if (!confirm(`确定要删除项目「${title}」吗？`)) return;
@@ -94,11 +97,11 @@ export default function AdminProjectsPage() {
           <table className="admin-table">
             <thead>
               <tr>
+                <th>序号</th>
                 <th>标题</th>
                 <th>Slug</th>
                 <th>描述</th>
                 <th>状态</th>
-                <th>排序</th>
                 <th>GitHub</th>
                 <th style={{ textAlign: 'right' }}>操作</th>
               </tr>
@@ -110,8 +113,17 @@ export default function AdminProjectsPage() {
                     <div className="admin-empty"><Inbox className="icon" aria-hidden="true" /><p>暂无项目</p></div>
                   </td>
                 </tr>
-              ) : displayProjects.map((project) => (
+              ) : displayProjects.map((project, i) => {
+                const index = (currentPage - 1) * PAGE_SIZE + i;
+                return (
                 <tr key={project.id}>
+                  <td>
+                    <OrderControls
+                      index={index}
+                      total={projects.length}
+                      onMove={(to) => { moveProject(project.id, index, to); setPage(Math.floor(to / PAGE_SIZE) + 1); }}
+                    />
+                  </td>
                   <td style={{ fontWeight: 'bold' }}>{project.title}</td>
                   <td style={{ fontFamily: 'monospace', fontSize: '0.85em' }}>{project.slug}</td>
                   <td style={{ maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{project.description || '-'}</td>
@@ -120,7 +132,6 @@ export default function AdminProjectsPage() {
                       {project.status === 'published' ? '已发布' : '草稿'}
                     </span>
                   </td>
-                  <td>{project.sort_order}</td>
                   <td>
                     {project.github_url ? (
                       <a href={project.github_url} target="_blank" rel="noopener noreferrer" className="admin-btn-text" style={{ fontSize: '0.85em' }}>
@@ -137,7 +148,8 @@ export default function AdminProjectsPage() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
